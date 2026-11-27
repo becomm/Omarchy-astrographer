@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointF>
+#include <QSet>
 #include <algorithm>
 #include <cmath>
 
@@ -28,17 +29,14 @@ double sunAltitude(double jd, const Observer &o) {
 constexpr double SunHorizon = -0.833;
 constexpr double MoonHorizon = -0.833;
 
-// Projects onto the polar chart: distance from the pole, turned by the hour
-// angle so the meridian points at the zenith. Facing the pole, east is to
-// the right in the north and to the left in the south.
-struct Projection {
-    double lst, extent, sign;
-    QPointF operator()(double ra, double dec) const {
-        const double r = (90.0 - sign * dec) / extent;
-        const double h = (lst - ra) * Deg;
-        return {-sign * r * std::sin(h), -r * std::cos(h)};
-    }
-};
+// Projects the sky above the observer: the zenith in the middle and the
+// horizon on the unit circle, north up and east to the left, as seen lying on
+// your back with your head to the north. Stereographic, so constellations
+// keep their shapes.
+QPointF overhead(const Horizontal &h) {
+    const double r = std::tan((90.0 - h.alt) * Deg / 2);
+    return {-r * std::sin(h.az * Deg), -r * std::cos(h.az * Deg)};
+}
 
 QVariantMap point(const QPointF &p) { return {{"x", p.x()}, {"y", p.y()}}; }
 
@@ -273,15 +271,18 @@ QVariantMap weatherReport(const QVector<Hour> &hours, const Night &n) {
     };
 }
 
-QVariantList rankTargets(const Observer &o, const Night &n, int count) {
+QVariantList rankTargets(const Observer &o, const Night &n, int count, const SkyData::Sky &sky) {
     if (!n.valid()) return {};
     const double step = 15.0 / 1440;
     const Illumination light = moonIllumination((n.dusk + n.dawn) / 2);
 
-    struct Scored { QVariantMap map; double score; };
+    struct Scored { QVariantMap map; double score, ra, dec, radius; };
     QVector<Scored> scored;
-    for (const auto &d : Catalog::deepSky()) {
-        const Equatorial pos = precess(d.ra * 15, d.dec, (n.dusk + n.dawn) / 2);
+    for (const auto &d : sky.objects) {
+        const Equatorial pos = precess(d.ra, d.dec, (n.dusk + n.dawn) / 2);
+        // Skip what never clears 25° without walking the night: the highest
+        // any object gets is at the meridian.
+        if (90 - std::abs(o.lat - pos.dec) < 25) continue;
         double maxAlt = -90, bestTime = n.dusk, hoursHigh = 0;
         for (double t = n.dusk; t <= n.dawn; t += step) {
             const double a = toHorizontal(pos.ra, pos.dec, t, o).alt;
@@ -307,100 +308,101 @@ QVariantList rankTargets(const Observer &o, const Night &n, int count) {
                           {"size", d.size}, {"maxAltitude", maxAlt}, {"bestTime", toMs(bestTime)},
                           {"hoursHigh", hoursHigh}, {"moonSeparation", sep}, {"score", score},
                           {"ra", pos.ra}, {"dec", pos.dec}},
-                         score};
+                         score, pos.ra, pos.dec, std::min(1.0, d.size / 120.0)};
     }
     std::sort(scored.begin(), scored.end(), [](const Scored &a, const Scored &b) { return a.score > b.score; });
 
     QVariantList out;
-    for (int i = 0; i < std::min<int>(count, scored.size()); ++i) {
-        QVariantMap m = scored[i].map;
-        m["rank"] = i + 1;
+    QVector<const Scored *> taken;
+    for (const auto &s : scored) {
+        if (int(taken.size()) >= count) break;
+        const bool inside = std::any_of(taken.begin(), taken.end(), [&](const Scored *t) {
+            return separation(s.ra, s.dec, t->ra, t->dec) < std::max(s.radius, t->radius);
+        });
+        if (inside) continue;
+        QVariantMap m = s.map;
+        m["rank"] = int(taken.size()) + 1;
         out << m;
+        taken << &s;
     }
     return out;
 }
 
-QVariantMap skyMap(double now, const Observer &o, const QVariantList &targets) {
-    const double sign = o.lat >= 0 ? 1 : -1;
-    const double extent = std::min(178.0, 180.0 - std::abs(o.lat) + 9);
-    const Projection project{localSiderealTime(now, o.lon), extent, sign};
-    auto altitude = [&](double ra, double dec) { return toHorizontal(ra, dec, now, o).alt; };
+QVariantMap skyMap(double now, const Observer &o, const QVariantList &targets, const SkyData::Sky &sky) {
+    auto where = [&](double ra2000, double dec2000) {
+        const Equatorial pos = precess(ra2000, dec2000, now);
+        return toHorizontal(pos.ra, pos.dec, now, o);
+    };
 
-    QHash<QString, QPair<QPointF, double>> placed; // id -> position, altitude
     QVariantList stars;
-    for (const auto &s : Catalog::stars()) {
-        const Equatorial pos = precess(s.ra * 15, s.dec, now);
-        const QPointF p = project(pos.ra, pos.dec);
-        const double alt = altitude(pos.ra, pos.dec);
-        placed.insert(s.id, {p, alt});
-        if (std::hypot(p.x(), p.y()) > 1.0) continue;
-        stars << QVariantMap{{"x", p.x()}, {"y", p.y()}, {"mag", s.mag}, {"up", alt > 0},
-                             {"name", QString::fromUtf8(s.name)}};
+    for (const auto &s : sky.stars) {
+        const Horizontal h = where(s.ra, s.dec);
+        if (h.alt <= 0) continue;
+        const QPointF p = overhead(h);
+        stars << QVariantMap{{"x", p.x()}, {"y", p.y()}, {"mag", s.mag}, {"name", s.name}};
     }
 
+    // Constellation figures, segment by segment, kept where at least one end
+    // is up (the chart clips at the horizon); the name goes at the middle of
+    // the part that's up.
     QVariantList lines, labels;
-    for (const auto &c : Catalog::constellations()) {
+    for (const auto &c : sky.figures) {
         double sx = 0, sy = 0;
         int members = 0;
-        bool up = false;
-        for (const auto &[a, b] : c.lines) {
-            const auto pa = placed.value(a), pb = placed.value(b);
-            if (std::hypot(pa.first.x(), pa.first.y()) > 1 || std::hypot(pb.first.x(), pb.first.y()) > 1) continue;
-            const bool lineUp = pa.second > 0 && pb.second > 0;
-            lines << QVariantMap{{"x1", pa.first.x()}, {"y1", pa.first.y()}, {"x2", pb.first.x()},
-                                 {"y2", pb.first.y()}, {"up", lineUp}};
-            sx += pa.first.x() + pb.first.x();
-            sy += pa.first.y() + pb.first.y();
-            members += 2;
-            up = up || lineUp;
+        for (const auto &polyline : c.lines) {
+            Horizontal previous;
+            for (int i = 0; i < polyline.size(); ++i) {
+                const Horizontal h = where(polyline[i].x(), polyline[i].y());
+                if (i > 0 && (h.alt > 0 || previous.alt > 0) && h.alt > -20 && previous.alt > -20) {
+                    const QPointF a = overhead(previous), b = overhead(h);
+                    lines << QVariantMap{{"x1", a.x()}, {"y1", a.y()}, {"x2", b.x()}, {"y2", b.y()}};
+                }
+                if (h.alt > 0) {
+                    const QPointF p = overhead(h);
+                    sx += p.x();
+                    sy += p.y();
+                    ++members;
+                }
+                previous = h;
+            }
         }
-        if (members)
-            labels << QVariantMap{{"name", QString::fromUtf8(c.name)}, {"x", sx / members}, {"y", sy / members}, {"up", up}};
+        if (members) labels << QVariantMap{{"name", c.name}, {"x", sx / members}, {"y", sy / members}};
     }
 
-    // The horizon traced as the altitude-zero circle, turned into chart space.
-    auto fromHorizon = [&](double alt, double az) {
-        const double sinDec = std::sin(o.lat * Deg) * std::sin(alt * Deg)
-                            + std::cos(o.lat * Deg) * std::cos(alt * Deg) * std::cos(az * Deg);
-        const double dec = std::asin(std::clamp(sinDec, -1.0, 1.0)) / Deg;
-        const double h = std::atan2(-std::sin(az * Deg) * std::cos(alt * Deg),
-                                    std::sin(alt * Deg) * std::cos(o.lat * Deg)
-                                        - std::cos(alt * Deg) * std::cos(az * Deg) * std::sin(o.lat * Deg)) / Deg;
-        return project(project.lst - h, dec);
-    };
-    QVariantList horizon;
-    for (int az = 0; az <= 360; az += 3) horizon << point(fromHorizon(0, az));
-    QVariantList cardinals;
-    for (const auto &[az, key] : {std::pair{0, "N"}, {90, "E"}, {180, "S"}, {270, "W"}}) {
-        QVariantMap c = point(fromHorizon(-4, az));
-        c["key"] = key;
-        cardinals << c;
-    }
-
+    // Each marker carries its target's full entry, so hovering it can show
+    // everything the ranking knows, plus where it sits at the map's time.
+    QSet<QString> ranked;
     QVariantList dsos;
     for (const auto &t : targets) {
-        const QVariantMap m = t.toMap();
-        const QPointF p = project(m["ra"].toDouble(), m["dec"].toDouble());
-        if (std::hypot(p.x(), p.y()) > 1) continue;
-        dsos << QVariantMap{{"x", p.x()}, {"y", p.y()}, {"rank", m["rank"]}, {"kind", m["kind"]},
-                            {"up", altitude(m["ra"].toDouble(), m["dec"].toDouble()) > 0}};
+        QVariantMap m = t.toMap();
+        ranked << m["id"].toString();
+        const Horizontal h = toHorizontal(m["ra"].toDouble(), m["dec"].toDouble(), now, o);
+        const QPointF p = overhead(h);
+        m["x"] = p.x();
+        m["y"] = p.y();
+        m["up"] = h.alt > 0;
+        m["altitude"] = h.alt;
+        m["azimuth"] = h.az;
+        dsos << m;
     }
 
-    const Equatorial m = moon(now);
-    QVariantMap moonPoint = point(project(m.ra, m.dec));
-    moonPoint["up"] = moonAlt(now, o) > 0;
-
-    // Rings every 30° of declination give the chart its scale.
-    QVariantList rings;
-    for (int d = 60; d >= -60; d -= 30) {
-        const double r = (90.0 - sign * d) / extent;
-        if (r <= 1) rings << r;
+    // The rest of the catalog above the horizon, shown once zoomed in.
+    QVariantList objects;
+    for (const auto &d : sky.objects) {
+        if (ranked.contains(d.id)) continue;
+        const Horizontal h = where(d.ra, d.dec);
+        if (h.alt <= 0) continue;
+        const QPointF p = overhead(h);
+        objects << QVariantMap{{"x", p.x()}, {"y", p.y()}, {"id", d.id}, {"name", d.name},
+                               {"kind", Catalog::kindKey(d.kind)}, {"mag", d.mag}, {"size", d.size}};
     }
 
-    return {{"stars", stars}, {"lines", lines}, {"labels", labels}, {"horizon", horizon},
-            {"cardinals", cardinals}, {"zenith", point(fromHorizon(90, 0))}, {"targets", dsos},
-            {"moon", moonPoint}, {"rings", rings}, {"south", sign < 0},
-            {"siderealTime", project.lst / 15.0}, {"extent", extent}};
+    const Horizontal m = moonTopocentric(now, o);
+    QVariantMap moonPoint = point(overhead(m));
+    moonPoint["up"] = m.alt > 0;
+
+    return {{"stars", stars}, {"lines", lines}, {"labels", labels}, {"targets", dsos}, {"objects", objects},
+            {"moon", moonPoint}, {"siderealTime", localSiderealTime(now, o.lon) / 15.0}};
 }
 
 } // namespace Planner

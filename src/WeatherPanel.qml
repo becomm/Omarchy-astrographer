@@ -29,7 +29,7 @@ Card {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: backend.weatherError.length ? backend.weatherError
-            : backend.location.lat === undefined ? qsTr("Locating…") : qsTr("Fetching the forecast…")
+            : backend.location.lat === undefined ? qsTr("No location set") : qsTr("Fetching the forecast…")
         color: backend.weatherError.length ? ui.warn : ui.muted
         font.family: ui.sans
         font.pixelSize: 13
@@ -107,21 +107,29 @@ Card {
             }
         }
 
-        // Hour by hour: clear-sky bars, and below them cloud by height.
+        // Hour by hour: clear-sky bars, and below them cloud by height, high
+        // cloud on top and low cloud at the bottom, as they sit in the sky.
         Item {
             id: chart
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 120
+            Layout.minimumHeight: 130
             property var hours: panel.ready ? panel.weather.hours : []
-            property real slot: hours.length ? width / hours.length : 0
-            property real stripsHeight: 3 * 9 + 2 * 3
-            property real barsHeight: height - stripsHeight - 30
+            readonly property var layers: [{ key: "high", name: qsTr("High") },
+                                           { key: "mid", name: qsTr("Mid") },
+                                           { key: "low", name: qsTr("Low") }]
+            readonly property real gutter: 46
+            readonly property real stripHeight: 10
+            readonly property real stripGap: 4
+            property real slot: hours.length ? (width - gutter) / hours.length : 0
+            property real stripsHeight: 3 * stripHeight + 2 * stripGap
+            property real barsHeight: height - stripsHeight - 32
+            function stripY(i) { return barsHeight + 10 + i * (stripHeight + stripGap) }
 
             Repeater {
                 model: chart.hours
                 Item {
-                    x: index * chart.slot
+                    x: chart.gutter + index * chart.slot
                     width: chart.slot
                     height: chart.height
                     property var hour: modelData
@@ -137,39 +145,42 @@ Card {
                         opacity: 0.85
                     }
                     Repeater {
-                        model: ["low", "mid", "high"]
+                        model: chart.layers
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: chart.barsHeight + 10 + index * 12
+                            y: chart.stripY(index)
                             width: Math.max(3, chart.slot - 2)
-                            height: 9
+                            height: chart.stripHeight
                             radius: Math.min(1, theme.radius)
-                            color: Qt.rgba(0.78, 0.82, 0.92, 0.05 + 0.75 * hour[modelData] / 100)
+                            color: Qt.rgba(0.78, 0.82, 0.92, 0.06 + 0.8 * hour[modelData.key] / 100)
                         }
                     }
                     Text {
                         visible: index % 2 === 0
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: chart.height - 14
+                        y: chart.height - 15
                         text: ui.hour(hour.time)
-                        color: ui.faint
+                        color: ui.muted
                         font.family: ui.mono
-                        font.pixelSize: 9
+                        font.pixelSize: 10
                     }
                 }
             }
-            // Row labels for the cloud strips, tucked to the left edge.
+            // Row labels for the cloud strips, in the left gutter.
             Repeater {
-                model: [qsTr("Low"), qsTr("Mid"), qsTr("High")]
+                model: chart.layers
                 Text {
-                    x: -panel.padding + 4
-                    y: chart.barsHeight + 10 + index * 12
-                    height: 9
+                    x: 0
+                    y: chart.stripY(index)
+                    width: chart.gutter - 6
+                    height: chart.stripHeight
                     verticalAlignment: Text.AlignVCenter
-                    text: modelData.charAt(0)
-                    color: ui.faint
-                    font.family: ui.mono
-                    font.pixelSize: 8
+                    text: modelData.name
+                    elide: Text.ElideRight
+                    color: ui.muted
+                    font.family: ui.sans
+                    font.pixelSize: 10
+                    font.weight: Font.Medium
                 }
             }
         }

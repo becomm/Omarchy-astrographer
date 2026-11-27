@@ -1,16 +1,17 @@
 #pragma once
 
 #include <QDateTime>
+#include <QHash>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QSet>
 #include <QTimer>
 #include <QVariantMap>
 
 #include "planner.h"
+#include "skydata.h"
 
-class QGeoPositionInfoSource;
-
-// Finds where the laptop is, fetches tonight's forecast, and keeps every
+// Plans for the place picked on the map: fetches tonight's forecast, and keeps every
 // panel's numbers current. QML only reads the maps it publishes.
 class Backend : public QObject {
     Q_OBJECT
@@ -24,6 +25,10 @@ class Backend : public QObject {
     Q_PROPERTY(QString weatherError READ weatherError NOTIFY weatherChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(double updatedAt READ updatedAt NOTIFY updated)
+    // Wikipedia's picture and opening lines for each target, keyed by id.
+    Q_PROPERTY(QVariantMap objectInfo READ objectInfo NOTIFY objectInfoChanged)
+    // The place's IANA time zone ("America/Santiago"), or empty until known.
+    Q_PROPERTY(QString timeZone READ timeZone NOTIFY timeZoneChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -38,9 +43,26 @@ public:
     QString weatherError() const { return m_weatherError; }
     bool busy() const { return m_pending > 0; }
     double updatedAt() const { return m_updatedAt; }
+    QVariantMap objectInfo() const { return m_objectInfo; }
+    QString timeZone() const { return m_timeZone; }
 
-    // Space: find the location again and refetch the forecast.
+    // Seconds east of UTC at the place, at that moment (milliseconds since
+    // the epoch); this computer's own offset while the place's is unknown.
+    Q_INVOKABLE int utcOffset(double msecs) const;
+    // Whether the place keeps the same clock as this computer right now.
+    Q_INVOKABLE bool sameTimeAsHere() const;
+
+    // Space: refetch the forecast.
     Q_INVOKABLE void refresh();
+
+    // The place picked on the map. Saved, and every panel is worked out
+    // again for it.
+    Q_INVOKABLE void setLocation(double lat, double lon, const QString &name);
+    // Asks OpenStreetMap the name of the town at a point; answers with
+    // placeFound.
+    Q_INVOKABLE void lookupPlace(double lat, double lon);
+    // Places matching a search; answers with placesFound.
+    Q_INVOKABLE void searchPlaces(const QString &query);
 
     // Left and Right: move the sky map through the night, half an hour a step.
     Q_INVOKABLE void shiftSky(int minutes);
@@ -53,25 +75,35 @@ signals:
     void updated();
     void weatherChanged();
     void busyChanged();
+    void objectInfoChanged();
+    void timeZoneChanged();
+    void placeFound(double lat, double lon, const QString &name);
+    void placesFound(const QString &query, const QVariantList &places, const QString &error);
 
 private:
-    void locate();
-    void locateByPosition();
-    void locateByAddress(int index = 0);
-    void setLocation(double lat, double lon, const QString &name, const QString &source);
+    void loadLocation();
+    void setTimeZone(const QString &id);
+    static QString timeZonePath();
+    void saveLocation();
+    void fetchObjectInfo();
+    void fetchImages();
+    void loadCatalog();
+    void fetchCatalog();
     void fetchWeather();
     void recompute();
     void begin();
     void end();
 
     QNetworkAccessManager m_network;
-    QGeoPositionInfoSource *m_position = nullptr;
-    QTimer m_positionTimeout, m_tick, m_weatherTimer;
+    QTimer m_tick, m_weatherTimer;
 
-    QVariantMap m_location, m_night, m_moon, m_sky, m_weather;
+    QVariantMap m_location, m_night, m_moon, m_sky, m_weather, m_objectInfo;
+    QSet<QString> m_infoPending, m_imagePending;
+    QHash<QString, qint64> m_imageRetryAt; // seconds since the epoch
+    SkyData::Sky m_catalog;
     QVariantList m_targets;
     QVector<Planner::Hour> m_hours;
-    QString m_locationError, m_weatherError;
+    QString m_locationError, m_weatherError, m_timeZone;
     int m_pending = 0;
     int m_skyOffset = 0; // minutes
     double m_updatedAt = 0;

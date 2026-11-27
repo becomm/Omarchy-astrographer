@@ -8,7 +8,8 @@
         <file alias="MoonDisc.qml">MoonDisc.qml</file>
         <file alias="MoonArc.qml">MoonArc.qml</file>
         <file alias="SkyMap.qml">SkyMap.qml</file>
-        <file alias="TargetsPanel.qml">TargetsPanel.qml</file>
+        <file alias="TargetCard.qml">TargetCard.qml</file>
+        <file alias="LocationPicker.qml">LocationPicker.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
         <file alias="i18n/fr.json">i18n/fr.json</file>
     </qresource>

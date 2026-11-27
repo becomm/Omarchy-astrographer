@@ -9,6 +9,7 @@
 #include <QVector>
 
 #include "astro.h"
+#include "skydata.h"
 
 namespace Planner {
 
@@ -40,10 +41,16 @@ double clearSkyScore(const Hour &hour);
 QString ratingKey(double score); // "excellent", "good", "fair", "poor", "cloudy"
 QVariantMap weatherReport(const QVector<Hour> &hours, const Night &night);
 
-QVariantList rankTargets(const Astro::Observer &observer, const Night &night, int count = 10);
+// The best of the sky's objects for this observer tonight. An object lying
+// inside a better-ranked one (M43 in M42) doesn't take a second place.
+QVariantList rankTargets(const Astro::Observer &observer, const Night &night, int count = 10,
+                         const SkyData::Sky &sky = SkyData::builtin());
 
-// Stars, lines and labels on a polar projection centred on the visible
-// celestial pole, coordinates in -1..1 with the zenith straight up.
-QVariantMap skyMap(double jdNow, const Astro::Observer &observer, const QVariantList &targets);
+// The sky above the observer: stars, figures, targets and the rest of the
+// catalog, with the zenith at (0, 0), the horizon on the unit circle, north
+// up and east to the left. Only what's above the horizon is listed, except
+// the targets, which carry "up".
+QVariantMap skyMap(double jdNow, const Astro::Observer &observer, const QVariantList &targets,
+                   const SkyData::Sky &sky = SkyData::builtin());
 
 } // namespace Planner

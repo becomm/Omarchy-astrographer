@@ -11,6 +11,7 @@
 #include "astro.h"
 #include "catalog.h"
 #include "planner.h"
+#include "skydata.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -160,18 +161,86 @@ private slots:
         QVERIFY(!ids.contains("LMC"));
     }
 
-    void skyMapPutsThePoleInTheMiddle()
+    // The downloaded catalogs parse into a whole sky; fixtures copy the real
+    // files' formats.
+    void openNgcRowsBecomeObjects()
     {
+        const QByteArray csv =
+            "Name;Type;RA;Dec;Const;MajAx;MinAx;PosAng;B-Mag;V-Mag;J-Mag;H-Mag;K-Mag;SurfBr;Hubble;Pax;Pm-RA;Pm-Dec;"
+            "RadVel;Redshift;Cstar U-Mag;Cstar B-Mag;Cstar V-Mag;M;NGC;IC;Cstar Names;Identifiers;Common names;"
+            "NED notes;OpenNGC notes;Sources\n"
+            "NGC0224;G;00:42:44.35;+41:16:08.6;And;177.83;69.66;35;4.29;3.44;;;;;;;;;;;;;;031;;;;;Andromeda Galaxy;;;\n"
+            "NGC2070;HII;05:38:42.36;-69:06:03.2;Dor;16.00;16.00;;5.00;7.25;;;;;;;;;;;;;;;;;;;30 Dor Cluster,Tarantula Nebula;;;\n"
+            "IC0001;**;00:08:27.05;+27:43:03.6;Peg;;;;;;;;;;;;;;;;;;;;;;;;;;;\n"
+            "NGC9999;G;01:00:00.00;-10:00:00.0;Cet;1.00;;;14.00;13.50;;;;;;;;;;;;;;;;;;;;;;\n";
+        const auto objects = SkyData::parseOpenNgc(csv);
+        QCOMPARE(objects.size(), 2); // the double star and the faint galaxy are left out
+        QCOMPARE(objects[0].id, QString("M31"));
+        QCOMPARE(objects[0].kind, Catalog::Kind::Galaxy);
+        QVERIFY(std::abs(objects[0].ra - 10.685) < 0.01);
+        QCOMPARE(objects[1].id, QString("NGC 2070"));
+        QCOMPARE(objects[1].name, QString("Tarantula Nebula"));
+        QVERIFY(std::abs(objects[1].dec + 69.10) < 0.01);
+    }
+
+    void d3CelestialStarsAndFigures()
+    {
+        const auto stars = SkyData::parseStars(
+            R"({"features":[{"id":11767,"properties":{"mag":1.97},"geometry":{"coordinates":[37.95,89.26]}},
+                            {"id":60718,"properties":{"mag":0.77},"geometry":{"coordinates":[-173.11,-63.1]}},
+                            {"id":5,"properties":{"mag":5.9},"geometry":{"coordinates":[1,1]}}]})",
+            R"({"11767":{"name":"Polaris"},"60718":{"name":"Acrux"}})", 5.0);
+        QCOMPARE(stars.size(), 2);
+        QCOMPARE(stars[0].name, QString("Polaris"));
+        QVERIFY(std::abs(stars[1].ra - 186.89) < 0.01); // RA comes in -180..180
+        const auto figures = SkyData::parseFigures(
+            R"({"features":[{"id":"Cru","geometry":{"coordinates":[[[-173.1,-63.1],[-172.4,-57.1]]]}}]})",
+            R"({"features":[{"id":"Cru","properties":{"name":"Crux"}}]})");
+        QCOMPARE(figures.size(), 1);
+        QCOMPARE(figures[0].name, QString("Crux"));
+        QCOMPARE(figures[0].lines[0].size(), 2);
+    }
+
+    // Missing files fall back to the built-in sky rather than an empty one.
+    void incompleteDownloadKeepsTheBuiltInSky()
+    {
+        const auto sky = SkyData::assemble({{"NGC.csv", "Name;Type\n"}});
+        QVERIFY(!sky.full);
+        QCOMPARE(sky.objects.size(), SkyData::builtin().objects.size());
+    }
+
+    // A southern winter night in Sydney ranks southern showpieces, and no
+    // northern object that never rises there.
+    void targetsForASouthernNight()
+    {
+        const Astro::Observer sydney{-33.87, 151.21};
+        const auto n = Planner::night(jd("2026-07-15T00:00:00Z"), sydney);
+        const auto targets = Planner::rankTargets(sydney, n, 10);
+        QStringList ids;
+        for (const auto &t : targets) ids << t.toMap()["id"].toString();
+        QVERIFY2(ids.contains("NGC 5139") || ids.contains("NGC 3372") || ids.contains("M8"), qPrintable(ids.join(',')));
+        QVERIFY(!ids.contains("M81") && !ids.contains("NGC 7000"));
+    }
+
+    void skyMapPutsTheZenithInTheMiddle()
+    {
+        // From Paris, Polaris stands due north at the latitude's altitude.
         const auto map = Planner::skyMap(jd("2026-11-27T22:00:00Z"), Paris, {});
+        bool found = false;
         for (const auto &s : map["stars"].toList()) {
             const auto m = s.toMap();
-            if (m["name"] == "Polaris") {
-                QVERIFY(std::hypot(m["x"].toDouble(), m["y"].toDouble()) < 0.01);
-                QVERIFY(m["up"].toBool());
-                return;
-            }
+            QVERIFY(std::hypot(m["x"].toDouble(), m["y"].toDouble()) <= 1.0);
+            if (m["name"] != "Polaris") continue;
+            found = true;
+            const double r = std::tan((90 - Paris.lat) * M_PI / 360);
+            QVERIFY(std::abs(m["x"].toDouble()) < 0.02);
+            QVERIFY(std::abs(m["y"].toDouble() + r) < 0.02);
         }
-        QFAIL("Polaris missing");
+        QVERIFY2(found, "Polaris missing");
+
+        // South of the equator it never rises.
+        const auto south = Planner::skyMap(jd("2026-11-27T03:00:00Z"), {-33.44, -70.65}, {});
+        for (const auto &s : south["stars"].toList()) QVERIFY(s.toMap()["name"] != "Polaris");
     }
 
     void themeFallsBack()

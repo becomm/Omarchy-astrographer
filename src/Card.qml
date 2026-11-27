@@ -17,6 +17,7 @@ Rectangle {
 
     Text {
         id: heading
+        z: 1
         x: card.padding
         y: card.padding - 2
         text: card.title.toUpperCase()
@@ -28,6 +29,7 @@ Rectangle {
     }
 
     Text {
+        z: 1
         anchors.right: parent.right
         anchors.rightMargin: card.padding
         anchors.baseline: heading.baseline

@@ -1,8 +1,10 @@
 import QtQuick
 
-// The sky right now as a polar chart centred on the visible celestial pole
-// (Polaris in the north). The zenith is up, the open circle is everything
-// above the horizon, and the darkened rim is the sky below it.
+// The sky above: the zenith in the middle, the horizon as the edge of the
+// disc, north up and east to the left, as seen lying on your back with your
+// head to the north. Scroll to zoom and drag to move; fainter stars, names
+// and the rest of the catalog fade in as you zoom, so the whole sky stays
+// quiet.
 Card {
     id: panel
     title: qsTr("Sky now")
@@ -11,79 +13,152 @@ Card {
     property bool showLines: true
     property bool showLabels: true
     note: ready ? (sky.live ? qsTr("Now") : qsTr("Tonight at %1").arg(ui.time(sky.time))) + "  ·  "
-                  + qsTr("centred on %1").arg(sky.south ? qsTr("the south pole") : "Polaris")
-                  + "  ·  " + qsTr("LST %1").arg(ui.hours(sky.siderealTime)) : ""
+                  + qsTr("zenith at the centre") + "  ·  " + qsTr("LST %1").arg(ui.hours(sky.siderealTime)) : ""
     noteColor: ready && !sky.live ? theme.accent : ui.muted
+
+    function resetView() { stage.hovered = null; stage.zoom = 1; stage.vx = 0; stage.vy = 0 }
+    function zoomBy(factor) { stage.hovered = null; stage.zoomAt(stage.width / 2, stage.height / 2, stage.zoom * factor) }
 
     Item {
         id: stage
+        // The disc takes the whole card, the title and legends sitting in
+        // its corners.
         anchors.fill: parent
-        readonly property real size: Math.min(width, height)
-        readonly property real r: size / 2 - 12
+        anchors.margins: 8 - panel.padding
+        anchors.topMargin: 8 - panel.padding - 26
+        z: -1
+
+        // The view: how far zoomed in, and the chart point at the middle.
+        property real zoom: 1
+        property real vx: 0
+        property real vy: 0
+        readonly property real maxZoom: 12
+        readonly property real base: Math.max(10, Math.min(width, height) / 2 - 22) // room for N and S
+        readonly property real k: base * zoom // pixels per chart unit
         readonly property real cx: width / 2
         readonly property real cy: height / 2
-        function sx(p) { return cx + p.x * r }
-        function sy(p) { return cy + p.y * r }
+        readonly property real level: Math.log2(zoom) // 0 out, 1 at ×2, 2 at ×4…
+        function sx(p) { return cx + (p.x - vx) * k }
+        function sy(p) { return cy + (p.y - vy) * k }
+
+        // Zoomed in, the middle can go anywhere the disc still fills it.
+        function clampView() {
+            const limit = Math.max(0, 1 - 1 / zoom)
+            const d = Math.hypot(vx, vy)
+            if (d > limit) { vx *= limit / d; vy *= limit / d }
+        }
+        // Keeps the chart point under (px, py) where it is.
+        function zoomAt(px, py, z) {
+            const ux = vx + (px - cx) / k, uy = vy + (py - cy) / k
+            zoom = Math.max(1, Math.min(maxZoom, z))
+            vx = ux - (px - cx) / k
+            vy = uy - (py - cy) / k
+            clampView()
+        }
 
         Canvas {
             id: canvas
             anchors.fill: parent
+            renderTarget: Canvas.FramebufferObject
+            renderStrategy: Canvas.Cooperative
             property var skyData: panel.sky
             property bool lines: panel.showLines
+            property bool labels: panel.showLabels
             property color accent: theme.accent
             onSkyDataChanged: requestPaint()
             onLinesChanged: requestPaint()
+            onLabelsChanged: requestPaint()
             onAccentChanged: requestPaint()
+            Connections {
+                target: stage
+                function onZoomChanged() { canvas.requestPaint() }
+                function onVxChanged() { canvas.requestPaint() }
+                function onVyChanged() { canvas.requestPaint() }
+            }
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()
+
+            function fade(v, from, to) { return Math.max(0, Math.min(1, (v - from) / (to - from))) }
+            function spaced(text) { return text.toUpperCase().split("").join(" ") }
 
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.reset()
-                const s = panel.sky
                 if (!panel.ready) return
-                const cx = stage.cx, cy = stage.cy, r = stage.r
-                const X = p => cx + p.x * r, Y = p => cy + p.y * r
-                const scale = stage.size / 720
+                const s = panel.sky
+                const k = stage.k, L = stage.level, W = width, H = height
+                const ox = stage.cx - stage.vx * k, oy = stage.cy - stage.vy * k // zenith on screen
+                const X = p => stage.cx + (p.x - stage.vx) * k
+                const Y = p => stage.cy + (p.y - stage.vy) * k
+                const onScreen = (x, y, m) => x > -m && x < W + m && y > -m && y < H + m
+                const unit = Math.min(1.25, stage.base / 420) // grows with the panel, not the zoom
 
                 ctx.save()
-                ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip()
+                ctx.beginPath(); ctx.arc(ox, oy, k, 0, Math.PI * 2); ctx.clip()
 
-                // Deep blue at the zenith fading to black at the edge.
-                const z = s.zenith
-                const bg = ctx.createRadialGradient(X(z), Y(z), 0, cx, cy, r * 1.2)
-                bg.addColorStop(0, "#0e1424")
-                bg.addColorStop(1, "#05060a")
+                // Deep blue overhead fading to black at the horizon.
+                const bg = ctx.createRadialGradient(ox, oy, 0, ox, oy, k)
+                bg.addColorStop(0, "#0f1628")
+                bg.addColorStop(1, "#06070b")
                 ctx.fillStyle = bg
-                ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
+                ctx.fillRect(0, 0, W, H)
 
-                // Declination rings for scale.
-                ctx.strokeStyle = Qt.rgba(0.55, 0.62, 0.8, 0.07)
-                ctx.lineWidth = 1
-                for (const ring of s.rings) {
-                    ctx.beginPath(); ctx.arc(cx, cy, ring * r, 0, Math.PI * 2); ctx.stroke()
-                }
-
-                // Constellation figures.
-                if (canvas.lines) {
-                    ctx.lineWidth = Math.max(0.8, scale)
-                    for (const l of s.lines) {
-                        ctx.strokeStyle = l.up ? Qt.rgba(0.55, 0.65, 0.9, 0.38) : Qt.rgba(0.55, 0.65, 0.9, 0.08)
-                        ctx.beginPath()
-                        ctx.moveTo(cx + l.x1 * r, cy + l.y1 * r)
-                        ctx.lineTo(cx + l.x2 * r, cy + l.y2 * r)
-                        ctx.stroke()
+                // Altitude rings at 30° and 60°, and the meridian, once zoomed.
+                const grid = fade(L, 0.4, 1.2)
+                if (grid > 0) {
+                    ctx.strokeStyle = Qt.rgba(0.55, 0.62, 0.8, 0.10 * grid)
+                    ctx.lineWidth = 1
+                    for (const alt of [30, 60]) {
+                        ctx.beginPath(); ctx.arc(ox, oy, Math.tan((90 - alt) * Math.PI / 360) * k, 0, Math.PI * 2); ctx.stroke()
                     }
+                    ctx.beginPath()
+                    ctx.moveTo(ox, oy - k); ctx.lineTo(ox, oy + k)
+                    ctx.moveTo(ox - k, oy); ctx.lineTo(ox + k, oy)
+                    ctx.stroke()
                 }
 
-                // Stars: area falls off with magnitude, the brightest glow.
+                // Constellation figures, faint until zoomed.
+                if (canvas.lines) {
+                    ctx.strokeStyle = Qt.rgba(0.55, 0.65, 0.9, 0.16 + 0.2 * fade(L, 0, 1.5))
+                    ctx.lineWidth = Math.max(0.8, unit)
+                    ctx.beginPath()
+                    for (const l of s.lines) {
+                        const x1 = stage.cx + (l.x1 - stage.vx) * k, y1 = stage.cy + (l.y1 - stage.vy) * k
+                        const x2 = stage.cx + (l.x2 - stage.vx) * k, y2 = stage.cy + (l.y2 - stage.vy) * k
+                        if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > W || Math.max(y1, y2) < 0 || Math.min(y1, y2) > H) continue
+                        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2)
+                    }
+                    ctx.stroke()
+                }
+
+                // The rest of the catalog, small and quiet, from ×2.
+                const others = fade(L, 0.8, 1.6)
+                if (others > 0) {
+                    ctx.lineWidth = 1
+                    for (const o of s.objects) {
+                        const x = X(o), y = Y(o)
+                        if (!onScreen(x, y, 30)) continue
+                        // Apparent size near the zenith: a degree is about k/115.
+                        const r = Math.max(2.2, Math.min(28, o.size / 60 * k / 115 / 2))
+                        ctx.strokeStyle = ui.kindColor(o.kind)
+                        ctx.globalAlpha = 0.45 * others
+                        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
+                    }
+                    ctx.globalAlpha = 1
+                }
+
+                // Stars: fainter ones come in with the zoom; the brightest glow.
+                const limit = 3.4 + 1.1 * L
+                const grow = 1 + 0.18 * L
                 for (const st of s.stars) {
-                    const radius = Math.max(0.7, (5.0 - st.mag) * 0.75) * scale
+                    const a = fade(limit + 0.6 - st.mag, 0, 0.6)
+                    if (a <= 0) continue
                     const x = X(st), y = Y(st)
-                    const a = st.up ? 1 : 0.22
-                    if (st.mag < 1.6 && st.up) {
+                    if (!onScreen(x, y, 10)) continue
+                    const radius = Math.max(0.7, (5.2 - st.mag) * 0.7) * unit * grow
+                    if (st.mag < 1.3) {
                         const g = ctx.createRadialGradient(x, y, 0, x, y, radius * 4)
-                        g.addColorStop(0, Qt.rgba(0.85, 0.9, 1, 0.35))
+                        g.addColorStop(0, Qt.rgba(0.85, 0.9, 1, 0.3))
                         g.addColorStop(1, Qt.rgba(0.85, 0.9, 1, 0))
                         ctx.fillStyle = g
                         ctx.beginPath(); ctx.arc(x, y, radius * 4, 0, Math.PI * 2); ctx.fill()
@@ -92,184 +167,348 @@ Card {
                     ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill()
                 }
 
-                // Targets from the list, ringed in their kind's colour.
-                for (const t of s.targets) {
-                    ctx.strokeStyle = ui.kindColor(t.kind)
-                    ctx.globalAlpha = t.up ? 0.9 : 0.25
-                    ctx.lineWidth = 1.2
-                    ctx.beginPath(); ctx.arc(X(t), Y(t), 6 * Math.max(0.8, scale), 0, Math.PI * 2); ctx.stroke()
-                }
-                ctx.globalAlpha = 1
-
                 // The Moon.
                 const m = s.moon
-                if (Math.hypot(m.x, m.y) < 1) {
-                    const g = ctx.createRadialGradient(X(m), Y(m), 0, X(m), Y(m), 22 * scale)
-                    g.addColorStop(0, Qt.rgba(0.96, 0.94, 0.88, m.up ? 0.35 : 0.08))
+                if (m.up) {
+                    const mr = 6 * unit * Math.min(3, grow), mx = X(m), my = Y(m)
+                    const g = ctx.createRadialGradient(mx, my, 0, mx, my, mr * 4)
+                    g.addColorStop(0, Qt.rgba(0.96, 0.94, 0.88, 0.35))
                     g.addColorStop(1, Qt.rgba(0.96, 0.94, 0.88, 0))
                     ctx.fillStyle = g
-                    ctx.beginPath(); ctx.arc(X(m), Y(m), 22 * scale, 0, Math.PI * 2); ctx.fill()
-                    ctx.fillStyle = Qt.rgba(0.96, 0.94, 0.88, m.up ? 1 : 0.3)
-                    ctx.beginPath(); ctx.arc(X(m), Y(m), 6 * scale, 0, Math.PI * 2); ctx.fill()
+                    ctx.beginPath(); ctx.arc(mx, my, mr * 4, 0, Math.PI * 2); ctx.fill()
+                    ctx.fillStyle = "#f4f1e8"
+                    ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill()
                 }
 
-                // Below the horizon: the rim outside the horizon curve.
-                ctx.beginPath()
-                ctx.arc(cx, cy, r, 0, Math.PI * 2)
-                s.horizon.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))
-                ctx.closePath()
-                ctx.fillRule = Qt.OddEvenFill
-                ctx.fillStyle = Qt.rgba(0.02, 0.02, 0.03, 0.62)
-                ctx.fill()
+                // Tonight's targets, ringed in their kind's colour.
+                const ring = 6 * Math.max(0.85, unit)
+                for (const t of s.targets) {
+                    if (!t.up) continue
+                    ctx.strokeStyle = ui.kindColor(t.kind)
+                    ctx.lineWidth = 1.4
+                    ctx.beginPath(); ctx.arc(X(t), Y(t), ring, 0, Math.PI * 2); ctx.stroke()
+                }
 
-                ctx.strokeStyle = Qt.rgba(canvas.accent.r, canvas.accent.g, canvas.accent.b, 0.55)
-                ctx.lineWidth = 1.2
-                ctx.beginPath()
-                s.horizon.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))
-                ctx.closePath()
-                ctx.stroke()
+                // Labels, placed greedily so none overlap: the targets' numbers
+                // first, then star names, constellations and the catalog, each
+                // tier fading in at its zoom.
+                const boxes = []
+                const free = b => b.x >= 0 && b.x + b.w <= W && b.y >= 0 && b.y + b.h <= H && boxes.every(o =>
+                    b.x >= o.x + o.w || b.x + b.w <= o.x || b.y >= o.y + o.h || b.y + b.h <= o.y)
+                const place = (px, py, w, h, offsets) => {
+                    for (const [dx, dy] of offsets) {
+                        const b = { x: px + dx(w), y: py + dy(h), w: w, h: h }
+                        if (free(b)) { boxes.push(b); return b }
+                    }
+                    return null
+                }
+                const beside = [[w => ring + 2, h => -h - 1], [w => -w - ring - 2, h => -h - 1],
+                                [w => ring + 2, h => 1], [w => -w - ring - 2, h => 1],
+                                [w => -w / 2, h => -h - ring - 2], [w => -w / 2, h => ring + 2]]
 
-                // Zenith cross and the pole.
-                ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.3)
-                ctx.lineWidth = 1
-                ctx.beginPath()
-                ctx.moveTo(X(z) - 5, Y(z)); ctx.lineTo(X(z) + 5, Y(z))
-                ctx.moveTo(X(z), Y(z) - 5); ctx.lineTo(X(z), Y(z) + 5)
-                ctx.stroke()
-                ctx.strokeStyle = Qt.rgba(canvas.accent.r, canvas.accent.g, canvas.accent.b, 0.6)
-                ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.stroke()
+                // Every marker's own spot is taken before any text goes down.
+                const up = s.targets.filter(t => t.up)
+                for (const t of up) boxes.push({ x: X(t) - ring, y: Y(t) - ring, w: ring * 2, h: ring * 2 })
+                if (m.up) boxes.push({ x: X(m) - 8, y: Y(m) - 8, w: 16, h: 16 })
+
+                ctx.textBaseline = "top"
+                ctx.font = "bold 11px 'JetBrainsMono Nerd Font'"
+                for (const t of up) {
+                    const text = String(t.rank)
+                    const b = place(X(t), Y(t), ctx.measureText(text).width + 2, 12, beside)
+                    if (!b) continue
+                    ctx.fillStyle = ui.kindColor(t.kind)
+                    ctx.fillText(text, b.x + 1, b.y)
+                }
+
+                if (canvas.labels) {
+                    ctx.font = "10px 'Adwaita Sans'"
+                    const nameLimit = 0.6 + 1.5 * L
+                    const named = s.stars.filter(st => st.name.length && st.mag < nameLimit + 0.4)
+                                         .sort((a, b) => a.mag - b.mag)
+                    for (const st of named) {
+                        const x = X(st), y = Y(st)
+                        if (!onScreen(x, y, 0)) continue
+                        const w = ctx.measureText(st.name).width + 2
+                        const b = place(x, y, w, 12, [[w => 7, h => -h / 2], [w => -w - 7, h => -h / 2],
+                                                      [w => -w / 2, h => -h - 5], [w => -w / 2, h => 5]])
+                        if (!b) continue
+                        ctx.fillStyle = Qt.rgba(0.9, 0.92, 1, 0.78 * fade(nameLimit + 0.4 - st.mag, 0, 0.4))
+                        ctx.fillText(st.name, b.x + 1, b.y)
+                    }
+
+                    const groups = fade(L, 0.35, 1.0)
+                    if (groups > 0) {
+                        ctx.font = "bold 9px 'Adwaita Sans'"
+                        ctx.fillStyle = Qt.rgba(0.6, 0.68, 0.88, 0.55 * groups)
+                        for (const l of s.labels) {
+                            const x = X(l), y = Y(l)
+                            if (!onScreen(x, y, 0) || Math.hypot(l.x, l.y) > 0.97) continue
+                            const text = spaced(l.name)
+                            const w = ctx.measureText(text).width
+                            const b = place(x, y, w, 11, [[w => -w / 2, h => -h / 2], [w => -w / 2, h => 10],
+                                                          [w => -w / 2, h => -h - 10]])
+                            if (b) ctx.fillText(text, b.x, b.y)
+                        }
+                    }
+
+                    const ids = fade(L, 1.6, 2.3)
+                    if (ids > 0) {
+                        ctx.font = "9px 'Adwaita Sans'"
+                        const brightFirst = s.objects.filter(o => onScreen(X(o), Y(o), 0)).sort((a, b) => a.mag - b.mag)
+                        for (const o of brightFirst) {
+                            const text = o.name.length && L > 2.5 ? o.id + " " + o.name : o.id
+                            const w = ctx.measureText(text).width + 2
+                            const b = place(X(o), Y(o), w, 11, [[w => 5, h => -h / 2], [w => -w - 5, h => -h / 2]])
+                            if (!b) continue
+                            ctx.fillStyle = ui.kindColor(o.kind)
+                            ctx.globalAlpha = 0.6 * ids
+                            ctx.fillText(text, b.x + 1, b.y)
+                        }
+                        ctx.globalAlpha = 1
+                    }
+                }
                 ctx.restore()
 
-                // The chart's edge.
-                ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.08)
-                ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke()
-            }
-        }
-
-        // Text sits on top as real text items, for crisp type and spacing.
-        // Labels are placed greedily, brightest stars first, each taking the
-        // first nearby spot that doesn't collide with one already placed.
-        FontMetrics { id: starFont; font.family: ui.sans; font.pixelSize: 10 }
-        FontMetrics { id: groupFont; font.family: ui.sans; font.pixelSize: 9; font.weight: Font.DemiBold }
-
-        property var placedLabels: {
-            if (!panel.ready || !panel.showLabels || width <= 0) return []
-            const boxes = [], out = []
-            const free = b => b.x >= 0 && b.x + b.w <= width && boxes.every(o =>
-                b.x >= o.x + o.w || b.x + b.w <= o.x || b.y >= o.y + o.h || b.y + b.h <= o.y)
-            const place = (text, px, py, w, h, offsets, style, up) => {
-                for (const [dx, dy] of offsets) {
-                    const box = { x: px + dx(w), y: py + dy(h), w: w, h: h }
-                    if (free(box)) { boxes.push(box); out.push({ text: text, x: box.x, y: box.y, style: style, up: up }); return }
+                // The horizon, and the compass points just outside it.
+                ctx.strokeStyle = Qt.rgba(canvas.accent.r, canvas.accent.g, canvas.accent.b, 0.55)
+                ctx.lineWidth = 1.2
+                ctx.beginPath(); ctx.arc(ox, oy, k, 0, Math.PI * 2); ctx.stroke()
+                ctx.font = "bold 11px 'JetBrainsMono Nerd Font'"
+                ctx.textBaseline = "middle"
+                ctx.textAlign = "center"
+                ctx.fillStyle = canvas.accent
+                for (const [key, dx, dy] of [["N", 0, -1], ["S", 0, 1], ["E", -1, 0], ["W", 1, 0]]) {
+                    const x = ox + dx * (k + 11), y = oy + dy * (k + 11)
+                    if (onScreen(x, y, -4)) ctx.fillText(ui.cardinal(key), x, y)
                 }
             }
-            // Reserve the targets' numbers and the Moon first.
-            for (const t of panel.sky.targets) boxes.push({ x: sx(t) - 7, y: sy(t) - 16, w: 22, h: 24 })
-            boxes.push({ x: sx(panel.sky.moon) - 8, y: sy(panel.sky.moon) - 8, w: 16, h: 16 })
-
-            const stars = panel.sky.stars.filter(st => st.name.length && st.up && (st.mag < 1.6 || st.name === "Polaris"))
-                                          .sort((a, b) => a.mag - b.mag)
-            for (const st of stars) {
-                const w = starFont.advanceWidth(st.name) + 2, h = 13
-                place(st.name, sx(st), sy(st), w, h,
-                      [[w => 7, h => -h / 2], [w => -w - 7, h => -h / 2], [w => -w / 2, h => -h - 5], [w => -w / 2, h => 5]],
-                      "star", true)
-            }
-            for (const l of panel.sky.labels) {
-                if (Math.hypot(l.x, l.y) > 0.97) continue
-                const text = l.name.toUpperCase()
-                const w = groupFont.advanceWidth(text) + text.length * 2, h = 12
-                place(text, sx(l), sy(l), w, h,
-                      [[w => -w / 2, h => 10], [w => -w / 2, h => -h - 10], [w => -w / 2, h => -h / 2],
-                       [w => 10, h => -h / 2], [w => -w - 10, h => -h / 2], [w => -w / 2, h => 24], [w => -w / 2, h => -h - 24]],
-                      "group", l.up)
-            }
-            return out
         }
 
-        Repeater {
-            model: stage.placedLabels
-            Text {
-                x: modelData.x
-                y: modelData.y
-                text: modelData.text
-                color: modelData.style === "star" ? Qt.rgba(0.9, 0.92, 1, 0.75)
-                     : Qt.rgba(0.6, 0.68, 0.88, modelData.up ? 0.6 : 0.18)
-                font.family: ui.sans
-                font.pixelSize: modelData.style === "star" ? 10 : 9
-                font.weight: modelData.style === "star" ? Font.Normal : Font.DemiBold
-                font.letterSpacing: modelData.style === "star" ? 0 : 2
-            }
-        }
-        Repeater {
-            model: panel.ready ? panel.sky.targets : []
-            Text {
-                x: stage.sx(modelData) + 7
-                y: stage.sy(modelData) - height - 2
-                text: modelData.rank
-                color: ui.kindColor(modelData.kind)
-                opacity: modelData.up ? 1 : 0.35
-                font.family: ui.mono
-                font.pixelSize: 10
-                font.weight: Font.Bold
-            }
-        }
-        Repeater {
-            model: panel.ready ? panel.sky.cardinals : []
-            Text {
-                x: stage.sx(modelData) - width / 2
-                y: stage.sy(modelData) - height / 2
-                visible: Math.hypot(modelData.x, modelData.y) < 0.98
-                text: ui.cardinal(modelData.key)
-                color: theme.accent
-                font.family: ui.mono
-                font.pixelSize: 11
-                font.weight: Font.Bold
-            }
-        }
-        Text {
-            visible: !panel.ready
-            anchors.centerIn: parent
-            text: backend.locationError.length ? backend.locationError : qsTr("Locating…")
-            width: parent.width * 0.7
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-            color: backend.locationError.length ? ui.warn : ui.muted
-            font.family: ui.sans
-            font.pixelSize: 13
-        }
-
-        // Legend, bottom left.
-        Column {
+        // Zoomed in, the sky runs under the title and the legends: shade
+        // those strips so the text stays readable.
+        Rectangle {
             anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 64
+            opacity: Math.min(1, (stage.zoom - 1) * 4)
+            visible: opacity > 0
+            gradient: Gradient {
+                GradientStop { position: 0; color: ui.card }
+                GradientStop { position: 0.55; color: Qt.rgba(0.043, 0.051, 0.071, 0.85) }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
             anchors.bottom: parent.bottom
-            spacing: 5
-            visible: panel.ready
+            height: 110
+            opacity: Math.min(1, (stage.zoom - 1) * 4)
+            visible: opacity > 0
+            gradient: Gradient {
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.45; color: Qt.rgba(0.043, 0.051, 0.071, 0.85) }
+                GradientStop { position: 1; color: ui.card }
+            }
+        }
+
+        // Hovering a target's marker shows its card; clicking opens its
+        // Wikipedia page.
+        property var hovered: null
+        readonly property real hitRadius: 14
+        function targetAt(px, py) {
+            if (!panel.ready) return null
+            let best = null, bestDistance = hitRadius
+            for (const t of panel.sky.targets) {
+                if (!t.up) continue
+                const d = Math.hypot(sx(t) - px, sy(t) - py)
+                if (d < bestDistance) { best = t; bestDistance = d }
+            }
+            return best
+        }
+        // Follow the markers as the sky moves under a resting pointer.
+        Connections {
+            target: panel
+            function onSkyChanged() {
+                if (!stage.hovered) return
+                stage.hovered = panel.sky.targets.find(t => t.id === stage.hovered.id && t.up) || null
+            }
+        }
+
+        MouseArea {
+            id: pointer
+            anchors.fill: parent
+            hoverEnabled: true
+            property point last
+            property point pressAt
+            property bool dragged: false
+            cursorShape: dragged ? Qt.ClosedHandCursor : stage.hovered ? Qt.PointingHandCursor
+                         : stage.zoom > 1 ? Qt.OpenHandCursor : Qt.ArrowCursor
+            onPressed: mouse => {
+                pressAt = Qt.point(mouse.x, mouse.y)
+                last = pressAt
+                dragged = false
+            }
+            onPositionChanged: mouse => {
+                if (pressed) {
+                    if (!dragged && Math.hypot(mouse.x - pressAt.x, mouse.y - pressAt.y) < 4) return
+                    dragged = true
+                    stage.hovered = null
+                    stage.vx -= (mouse.x - last.x) / stage.k
+                    stage.vy -= (mouse.y - last.y) / stage.k
+                    stage.clampView()
+                    last = Qt.point(mouse.x, mouse.y)
+                    return
+                }
+                const t = stage.targetAt(mouse.x, mouse.y)
+                if (!t) stage.hovered = null
+                else if (!stage.hovered || stage.hovered.id !== t.id) stage.hovered = t
+            }
+            onReleased: dragged = false
+            onExited: stage.hovered = null
+            onClicked: {
+                if (dragged) return
+                const info = stage.hovered ? backend.objectInfo[stage.hovered.id] : null
+                if (info && info.url) Qt.openUrlExternally(info.url)
+            }
+            onDoubleClicked: mouse => { if (!stage.hovered) stage.zoomAt(mouse.x, mouse.y, stage.zoom * 2) }
+            onWheel: wheel => {
+                const steps = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y / 120 : wheel.pixelDelta.y / 60
+                stage.hovered = null
+                stage.zoomAt(wheel.x, wheel.y, stage.zoom * Math.pow(1.25, steps))
+            }
+        }
+
+        // A halo on the hovered marker.
+        Rectangle {
+            visible: stage.hovered !== null
+            readonly property color tint: stage.hovered ? ui.kindColor(stage.hovered.kind) : "transparent"
+            width: 28; height: 28; radius: 14
+            x: stage.hovered ? stage.sx(stage.hovered) - width / 2 : 0
+            y: stage.hovered ? stage.sy(stage.hovered) - height / 2 : 0
+            color: Qt.rgba(tint.r, tint.g, tint.b, 0.14)
+            border.color: tint
+            border.width: 1.5
+        }
+
+        TargetCard {
+            z: 10
+            visible: stage.hovered !== null
+            target: stage.hovered
+            // Beside the marker, on whichever side has room, kept on the stage.
+            readonly property real mx: stage.hovered ? stage.sx(stage.hovered) : 0
+            readonly property real my: stage.hovered ? stage.sy(stage.hovered) : 0
+            x: mx + 24 + width <= stage.width ? mx + 24 : Math.max(0, mx - 24 - width)
+            // Clear of the title line and the legends.
+            y: Math.max(44, Math.min(stage.height - height - 60, my - height / 2))
+        }
+    }
+
+    Text {
+        visible: !panel.ready
+        anchors.centerIn: parent
+        text: backend.locationError.length ? backend.locationError : qsTr("No location set")
+        width: parent.width * 0.7
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
+        color: backend.locationError.length ? ui.warn : ui.muted
+        font.family: ui.sans
+        font.pixelSize: 13
+    }
+
+    // Legend, bottom left.
+    Column {
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        spacing: 5
+        visible: panel.ready
+        Repeater {
+            model: [
+                { swatch: "horizon", label: qsTr("Horizon") },
+                { swatch: "moon", label: qsTr("Moon") },
+                { swatch: "target", label: panel.ready
+                    ? qsTr("Top 10 targets · %1 above the horizon · hover for details")
+                          .arg(panel.sky.targets.filter(t => t.up).length)
+                    : "" }
+            ]
+            Row {
+                spacing: 8
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 10; height: modelData.swatch === "horizon" ? 2 : 10
+                    radius: modelData.swatch === "horizon" ? 0 : 5
+                    color: modelData.swatch === "horizon" ? theme.accent : modelData.swatch === "moon" ? "#f4f1e8" : "transparent"
+                    border.width: modelData.swatch === "target" ? 1.2 : 0
+                    border.color: ui.kindColor("emission")
+                }
+                Text { text: modelData.label; color: ui.faint; font.family: ui.sans; font.pixelSize: 10 }
+            }
+        }
+    }
+
+    // Zoom controls and the catalog, bottom right.
+    Column {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        visible: panel.ready
+        spacing: 5
+        Row {
+            anchors.right: parent.right
+            spacing: 6
             Repeater {
-                model: [
-                    { swatch: "horizon", label: qsTr("Horizon") },
-                    { swatch: "moon", label: qsTr("Moon") },
-                    { swatch: "target", label: qsTr("Top targets, numbered") }
-                ]
-                Row {
-                    spacing: 8
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 10; height: modelData.swatch === "horizon" ? 2 : 10
-                        radius: modelData.swatch === "horizon" ? 0 : 5
-                        color: modelData.swatch === "horizon" ? theme.accent : modelData.swatch === "moon" ? "#f4f1e8" : "transparent"
-                        border.width: modelData.swatch === "target" ? 1.2 : 0
-                        border.color: ui.kindColor("emission")
+                model: [["−", 1 / 1.6], ["+", 1.6]]
+                Rectangle {
+                    width: 26; height: 26
+                    radius: Math.min(13, theme.radius)
+                    color: zoomButton.containsMouse ? ui.line : "transparent"
+                    border.color: ui.line
+                    Text { anchors.centerIn: parent; text: modelData[0]; color: ui.muted; font.family: ui.sans; font.pixelSize: 15 }
+                    MouseArea {
+                        id: zoomButton
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.zoomBy(modelData[1])
                     }
-                    Text { text: modelData.label; color: ui.faint; font.family: ui.sans; font.pixelSize: 10 }
+                }
+            }
+            Rectangle {
+                visible: stage.zoom > 1.01
+                width: resetText.implicitWidth + 18; height: 26
+                radius: Math.min(13, theme.radius)
+                color: resetButton.containsMouse ? ui.line : "transparent"
+                border.color: ui.line
+                Text {
+                    id: resetText
+                    anchors.centerIn: parent
+                    text: qsTr("×%1 · whole sky").arg(ui.number(stage.zoom, 1))
+                    color: ui.muted
+                    font.family: ui.sans
+                    font.pixelSize: 10
+                }
+                MouseArea {
+                    id: resetButton
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: panel.resetView()
                 }
             }
         }
         Text {
             anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            visible: panel.ready
-            text: qsTr("C lines · L labels")
+            text: !panel.ready ? ""
+                  : panel.sky.fullCatalog ? qsTr("Whole sky · %1 deep-sky objects (OpenNGC)").arg(panel.sky.catalogSize)
+                  : qsTr("Built-in catalog · fetching the whole sky…")
+            color: panel.ready && !panel.sky.fullCatalog ? ui.warn : ui.faint
+            font.family: ui.sans
+            font.pixelSize: 10
+        }
+        Text {
+            anchors.right: parent.right
+            text: qsTr("Scroll to zoom · drag to move · C lines · L labels")
             color: ui.faint
             font.family: ui.sans
             font.pixelSize: 10

@@ -1,34 +1,69 @@
 #include "backend.h"
 
 #include <algorithm>
+#include <memory>
 #include <cmath>
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QGeoPositionInfoSource>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimeZone>
 #include <QUrlQuery>
 
 namespace {
 
-QString cachePath() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/astrographer/location.json";
+QString cacheDir(const QString &sub) {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/astrographer/" + sub;
+}
+
+// A target's picture on disk: its id made safe as a file name, with the
+// extension of the image it was downloaded from.
+QString imagePath(const QString &id, const QString &url) {
+    QString name = id;
+    name.replace(QRegularExpression("[^A-Za-z0-9]+"), "_");
+    const QString ext = QFileInfo(QUrl(url).path()).suffix().toLower();
+    return cacheDir("images/") + name + "." + (ext.isEmpty() || ext.size() > 4 ? "jpg" : ext);
+}
+
+// The catalogs are refreshed when this old, in case a pinned source moves.
+constexpr qint64 CatalogMaxAgeDays = 90;
+
+QString objectInfoPath() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/astrographer/objects.json";
+}
+
+// The English Wikipedia titles that may hold an object's article: its
+// designation first (Messier objects go by "Messier 31"), then its name.
+QStringList wikiTitles(const QString &id, const QString &name) {
+    QStringList titles;
+    static const QRegularExpression messier("^M(\\d+)$");
+    const auto m = messier.match(id);
+    if (m.hasMatch()) titles << "Messier " + m.captured(1);
+    else if (id.contains(' ')) titles << id;
+    if (!name.isEmpty() && !name.contains('&')) titles << name;
+    return titles;
+}
+
+// Plain-text extracts keep the husk of stripped pronunciations, as in
+// "The Pleiades ( PLEE-ə-deez, PLAY-), also known as...": drop those.
+QString cleanExtract(const QString &text) {
+    static const QRegularExpression husk("\\s*\\(\\s[^()]*\\)");
+    return QString(text).remove(husk).simplified();
 }
 
 QNetworkRequest request(const QUrl &url) {
     QNetworkRequest r(url);
-    r.setHeader(QNetworkRequest::UserAgentHeader, "astrographer/0.1");
+    r.setHeader(QNetworkRequest::UserAgentHeader, "astrographer/0.1 (+https://github.com/becomm/Omarchy-astrographer)");
     r.setTransferTimeout(15000);
     return r;
 }
-
-// Services that place a computer from its public address, tried in turn.
-const QStringList AddressServices = {"https://ipapi.co/json/", "https://ipwho.is/"};
 
 } // namespace
 
@@ -42,31 +77,56 @@ Backend::Backend(QObject *parent) : QObject(parent) {
     connect(&m_tick, &QTimer::timeout, this, &Backend::recompute);
     m_weatherTimer.setInterval(30 * 60 * 1000);
     connect(&m_weatherTimer, &QTimer::timeout, this, &Backend::fetchWeather);
-    m_positionTimeout.setSingleShot(true);
-    m_positionTimeout.setInterval(10000);
-    connect(&m_positionTimeout, &QTimer::timeout, this, [this] {
-        if (m_position) m_position->stopUpdates();
-        end();
-        locateByAddress();
+    // The location now comes only from the map; drop what GeoClue or the
+    // network address found in earlier versions.
+    QFile::remove(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+                  + "/astrographer/location.json");
+    loadLocation();
+    QFile zone(timeZonePath());
+    if (!m_location.isEmpty() && zone.open(QIODevice::ReadOnly)) {
+        const QJsonObject o = QJsonDocument::fromJson(zone.readAll()).object();
+        if (o.value("lat").toDouble() == m_location.value("lat").toDouble()
+            && o.value("lon").toDouble() == m_location.value("lon").toDouble())
+            m_timeZone = o.value("timeZone").toString();
+    }
+    connect(this, &Backend::placeFound, this, [this](double lat, double lon, const QString &name) {
+        if (name.isEmpty() || !m_location.value("name").toString().isEmpty() || lat != m_location.value("lat").toDouble()
+            || lon != m_location.value("lon").toDouble())
+            return;
+        m_location["name"] = name;
+        emit locationChanged();
+        saveLocation();
     });
 
-    // Start from the last place we knew, so the sky shows at once while the
-    // location is looked up again.
-    QFile cache(cachePath());
-    if (cache.open(QIODevice::ReadOnly)) {
-        const QJsonObject o = QJsonDocument::fromJson(cache.readAll()).object();
-        if (o.contains("lat") && o.contains("lon")) {
-            m_location = o.toVariantMap();
-            m_location["cached"] = true;
+    // What Wikipedia said about each target is kept, but a lookup that found
+    // no picture is tried again, and a picture missing from disk is fetched
+    // again: both happen for tonight's targets at every launch.
+    QFile info(objectInfoPath());
+    if (info.open(QIODevice::ReadOnly)) {
+        const QVariantMap saved = QJsonDocument::fromJson(info.readAll()).object().toVariantMap();
+        for (auto it = saved.begin(); it != saved.end(); ++it) {
+            QVariantMap entry = it.value().toMap();
+            const QString image = entry.value("image").toString();
+            if (image.isEmpty()) continue;
+            const QString file = imagePath(it.key(), image);
+            if (QFileInfo::exists(file)) entry["file"] = QUrl::fromLocalFile(file).toString();
+            else entry.remove("file");
+            m_objectInfo.insert(it.key(), entry);
         }
     }
+
+    loadCatalog();
+    fetchCatalog();
+
     m_tick.start();
     m_weatherTimer.start();
-    if (!m_location.isEmpty()) recompute();
-    locate();
+    if (!m_location.isEmpty()) {
+        recompute();
+        fetchWeather();
+    }
 }
 
-void Backend::refresh() { locate(); }
+void Backend::refresh() { fetchWeather(); }
 
 void Backend::shiftSky(int minutes) {
     m_skyOffset = std::clamp(m_skyOffset + minutes, -24 * 60, 24 * 60);
@@ -86,92 +146,154 @@ void Backend::end() {
     if (m_pending > 0 && --m_pending == 0) emit busyChanged();
 }
 
-void Backend::locate() {
-    // A location written by hand wins: it is how to plan for a dark site
-    // rather than the sofa.
-    QFile config(configPath());
-    if (config.open(QIODevice::ReadOnly)) {
-        const QStringList parts = QString::fromUtf8(config.readAll()).simplified().split(' ');
-        bool okLat = false, okLon = false;
-        const double lat = parts.value(0).toDouble(&okLat), lon = parts.value(1).toDouble(&okLon);
-        if (okLat && okLon && std::abs(lat) <= 90 && std::abs(lon) <= 180) {
-            setLocation(lat, lon, parts.mid(2).join(' '), "config");
-            return;
-        }
-        m_locationError = tr("%1 should hold \"latitude longitude [name]\"").arg(configPath());
-        emit locationChanged();
-    }
-    locateByPosition();
-}
-
-void Backend::locateByPosition() {
-    if (!m_position) {
-        m_position = QGeoPositionInfoSource::createDefaultSource({{"desktopId", "astrographer"}}, this);
-        if (m_position) {
-            connect(m_position, &QGeoPositionInfoSource::positionUpdated, this, [this](const QGeoPositionInfo &info) {
-                if (!m_positionTimeout.isActive()) return;
-                m_positionTimeout.stop();
-                end();
-                const auto c = info.coordinate();
-                setLocation(c.latitude(), c.longitude(), {}, "position");
-            });
-            connect(m_position, &QGeoPositionInfoSource::errorOccurred, this, [this] {
-                if (!m_positionTimeout.isActive()) return;
-                m_positionTimeout.stop();
-                end();
-                locateByAddress();
-            });
-        }
-    }
-    if (!m_position) {
-        locateByAddress();
+// The place is the one picked on the map, kept as "latitude longitude name"
+// so it can be written by hand too: how to plan for a dark site.
+void Backend::loadLocation() {
+    QFile file(configPath());
+    if (!file.open(QIODevice::ReadOnly)) return;
+    const QStringList parts = QString::fromUtf8(file.readAll()).simplified().split(' ');
+    bool okLat = false, okLon = false;
+    const double lat = parts.value(0).toDouble(&okLat), lon = parts.value(1).toDouble(&okLon);
+    if (okLat && okLon && std::abs(lat) <= 90 && std::abs(lon) <= 180) {
+        m_location = {{"lat", lat}, {"lon", lon}, {"name", parts.mid(2).join(' ')}};
         return;
     }
-    begin();
-    m_positionTimeout.start();
-    m_position->requestUpdate(int(m_positionTimeout.interval()));
+    m_locationError = tr("%1 should hold \"latitude longitude [name]\"").arg(configPath());
 }
 
-void Backend::locateByAddress(int index) {
-    if (index >= AddressServices.size()) {
-        m_locationError = m_location.isEmpty()
-            ? tr("Couldn't find this computer's location. Write \"latitude longitude\" to %1.").arg(configPath())
-            : tr("Couldn't refresh the location; using the last known place.");
-        emit locationChanged();
-        return;
-    }
-    begin();
-    QNetworkReply *reply = m_network.get(request(QUrl(AddressServices[index])));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, index] {
-        reply->deleteLater();
-        end();
-        const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
-        if (reply->error() != QNetworkReply::NoError || !o.value("latitude").isDouble() || !o.value("longitude").isDouble()) {
-            locateByAddress(index + 1);
-            return;
-        }
-        const QString country = o.value("country_name").toString(o.value("country").toString());
-        const QString city = o.value("city").toString();
-        setLocation(o.value("latitude").toDouble(), o.value("longitude").toDouble(),
-                    city.isEmpty() ? country : country.isEmpty() ? city : city + ", " + country, "network");
-    });
-}
-
-void Backend::setLocation(double lat, double lon, const QString &name, const QString &source) {
-    m_location = {{"lat", lat}, {"lon", lon}, {"name", name}, {"source", source}};
+void Backend::setLocation(double lat, double lon, const QString &name) {
+    if (std::abs(lat) > 90 || !std::isfinite(lon)) return;
+    lon = std::remainder(lon, 360.0);
+    m_location = {{"lat", lat}, {"lon", lon}, {"name", name.simplified()}};
     m_locationError.clear();
     emit locationChanged();
+    saveLocation();
+    // Picked before the town's name came back: name it now.
+    if (name.simplified().isEmpty()) lookupPlace(lat, lon);
 
-    QDir().mkpath(QFileInfo(cachePath()).absolutePath());
-    QSaveFile cache(cachePath());
-    if (cache.open(QIODevice::WriteOnly)) {
-        cache.write(QJsonDocument(QJsonObject::fromVariantMap(m_location)).toJson());
-        cache.commit();
-    }
+    // The last place's forecast and time zone say nothing about this one.
+    m_hours.clear();
+    setTimeZone({});
+    m_weatherError.clear();
+    m_skyOffset = 0;
     recompute();
     fetchWeather();
 }
 
+// The place's own time zone, so every time shown is the clock there. It comes
+// with the forecast, and is kept for the next start.
+QString Backend::timeZonePath() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/astrographer/timezone.json";
+}
+
+void Backend::setTimeZone(const QString &id) {
+    if (!id.isEmpty() && !QTimeZone(id.toUtf8()).isValid()) return;
+    if (id == m_timeZone) return;
+    m_timeZone = id;
+    emit timeZoneChanged();
+    if (id.isEmpty()) return;
+    QDir().mkpath(QFileInfo(timeZonePath()).absolutePath());
+    QSaveFile file(timeZonePath());
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(QJsonObject{{"lat", m_location.value("lat").toDouble()},
+                                             {"lon", m_location.value("lon").toDouble()},
+                                             {"timeZone", id}}).toJson());
+        file.commit();
+    }
+}
+
+int Backend::utcOffset(double msecs) const {
+    const QDateTime t = QDateTime::fromMSecsSinceEpoch(qint64(msecs), QTimeZone::UTC);
+    if (m_timeZone.isEmpty()) return t.toLocalTime().offsetFromUtc();
+    return QTimeZone(m_timeZone.toUtf8()).offsetFromUtc(t);
+}
+
+bool Backend::sameTimeAsHere() const {
+    if (m_timeZone.isEmpty()) return true;
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    return QTimeZone(m_timeZone.toUtf8()).offsetFromUtc(now) == now.toLocalTime().offsetFromUtc();
+}
+
+void Backend::saveLocation() {
+    QDir().mkpath(QFileInfo(configPath()).absolutePath());
+    QSaveFile file(configPath());
+    if (!file.open(QIODevice::WriteOnly)) return;
+    const QString line = QString("%1 %2 %3")
+                             .arg(m_location["lat"].toDouble(), 0, 'f', 5)
+                             .arg(m_location["lon"].toDouble(), 0, 'f', 5)
+                             .arg(m_location["name"].toString());
+    file.write((line.trimmed() + '\n').toUtf8());
+    file.commit();
+}
+
+namespace {
+
+// "Lake Tekapo, New Zealand" from a Nominatim address.
+QString placeName(const QJsonObject &address) {
+    QString place;
+    for (const char *key : {"city", "town", "village", "hamlet", "municipality", "county", "state"}) {
+        place = address.value(key).toString();
+        if (!place.isEmpty()) break;
+    }
+    const QString country = address.value("country").toString();
+    return place.isEmpty() ? country : country.isEmpty() ? place : place + ", " + country;
+}
+
+QUrl nominatim(const QString &endpoint, const QList<QPair<QString, QString>> &items) {
+    QUrl url("https://nominatim.openstreetmap.org/" + endpoint);
+    QUrlQuery q;
+    q.addQueryItem("format", "jsonv2");
+    q.addQueryItem("addressdetails", "1");
+    q.addQueryItem("accept-language", QLocale().name().section('_', 0, 0));
+    for (const auto &[k, v] : items) q.addQueryItem(k, v);
+    url.setQuery(q);
+    return url;
+}
+
+} // namespace
+
+// Names the town under the pin, through OpenStreetMap (Nominatim).
+void Backend::lookupPlace(double lat, double lon) {
+    const QUrl url = nominatim("reverse", {{"zoom", "10"},
+                                           {"lat", QString::number(lat, 'f', 3)},
+                                           {"lon", QString::number(std::remainder(lon, 360.0), 'f', 3)}});
+    QNetworkReply *reply = m_network.get(request(url));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, lat, lon] {
+        reply->deleteLater();
+        const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
+        emit placeFound(lat, lon, reply->error() == QNetworkReply::NoError ? placeName(o.value("address").toObject())
+                                                                          : QString());
+    });
+}
+
+// Places matching what was typed in the map's search field, each with the
+// box it covers so the map can frame it.
+void Backend::searchPlaces(const QString &query) {
+    if (query.trimmed().isEmpty()) return;
+    const QUrl url = nominatim("search", {{"q", query.trimmed()}, {"limit", "6"}});
+    QNetworkReply *reply = m_network.get(request(url));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, query] {
+        reply->deleteLater();
+        QVariantList places;
+        for (const auto &v : QJsonDocument::fromJson(reply->readAll()).array()) {
+            const QJsonObject o = v.toObject();
+            const QJsonArray box = o.value("boundingbox").toArray(); // south, north, west, east, as strings
+            QString name = placeName(o.value("address").toObject());
+            const QString title = o.value("name").toString();
+            if (!title.isEmpty() && !name.startsWith(title)) name = title + (name.isEmpty() ? "" : ", " + name);
+            places << QVariantMap{{"lat", o.value("lat").toString().toDouble()},
+                                  {"lon", o.value("lon").toString().toDouble()},
+                                  {"name", name},
+                                  {"detail", o.value("display_name").toString()},
+                                  {"south", box.at(0).toString().toDouble()},
+                                  {"north", box.at(1).toString().toDouble()},
+                                  {"west", box.at(2).toString().toDouble()},
+                                  {"east", box.at(3).toString().toDouble()}};
+        }
+        emit placesFound(query, places,
+                         reply->error() == QNetworkReply::NoError ? QString() : reply->errorString());
+    });
+}
 void Backend::fetchWeather() {
     if (m_location.isEmpty()) return;
     QUrl url("https://api.open-meteo.com/v1/forecast");
@@ -181,7 +303,8 @@ void Backend::fetchWeather() {
     q.addQueryItem("hourly", "cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,relative_humidity_2m,"
                              "dew_point_2m,temperature_2m,wind_speed_10m,precipitation_probability");
     q.addQueryItem("timeformat", "unixtime");
-    q.addQueryItem("timezone", "UTC");
+    // Times stay Unix timestamps; "auto" adds the place's time zone.
+    q.addQueryItem("timezone", "auto");
     q.addQueryItem("past_days", "1");
     q.addQueryItem("forecast_days", "3");
     url.setQuery(q);
@@ -192,7 +315,10 @@ void Backend::fetchWeather() {
         reply->deleteLater();
         end();
         QString error;
-        const auto hours = Planner::parseForecast(reply->readAll(), &error);
+        const QByteArray body = reply->readAll();
+        const auto hours = Planner::parseForecast(body, &error);
+        const QString zone = QJsonDocument::fromJson(body).object().value("timezone").toString();
+        if (!zone.isEmpty()) setTimeZone(zone);
         if (reply->error() != QNetworkReply::NoError || hours.isEmpty()) {
             m_weatherError = tr("Forecast unavailable: %1")
                                  .arg(reply->error() != QNetworkReply::NoError ? reply->errorString() : error);
@@ -212,16 +338,178 @@ void Backend::recompute() {
     const Planner::Night n = Planner::night(now, o);
     m_night = Planner::nightReport(n);
     m_moon = Planner::moonReport(now, o, n);
-    m_targets = Planner::rankTargets(o, n, 10);
+    m_targets = Planner::rankTargets(o, n, 10, m_catalog);
     // In daylight the sky overhead is no use for planning, so the map opens on
     // tonight's first dark sky; at night it follows the clock.
     const bool dark = !n.valid() || (now >= n.dusk && now <= n.dawn);
     const double skyTime = (dark ? now : n.dusk) + m_skyOffset / 1440.0;
-    m_sky = Planner::skyMap(skyTime, o, m_targets);
+    m_sky = Planner::skyMap(skyTime, o, m_targets, m_catalog);
+    m_sky["fullCatalog"] = m_catalog.full;
+    m_sky["catalogSize"] = int(m_catalog.objects.size());
     m_sky["time"] = (skyTime - 2440587.5) * 86400000.0;
     m_sky["live"] = dark && m_skyOffset == 0;
     m_weather = Planner::weatherReport(m_hours, n);
     m_updatedAt = QDateTime::currentMSecsSinceEpoch();
     emit updated();
     emit weatherChanged();
+    fetchObjectInfo();
+    fetchImages();
+}
+
+// One Wikipedia query covers every target not looked up yet, and the answers
+// are kept on disk: the pictures and opening lines don't change.
+void Backend::fetchObjectInfo() {
+    struct Wanted { QString id; QStringList titles; };
+    QVector<Wanted> wanted;
+    QStringList titles;
+    for (const auto &t : std::as_const(m_targets)) {
+        const QVariantMap m = t.toMap();
+        const QString id = m["id"].toString();
+        if (m_objectInfo.contains(id) || m_infoPending.contains(id)) continue;
+        const QStringList candidates = wikiTitles(id, m["name"].toString());
+        if (candidates.isEmpty() || titles.size() + candidates.size() > 20) continue;
+        wanted << Wanted{id, candidates};
+        titles << candidates;
+        m_infoPending.insert(id);
+    }
+    if (wanted.isEmpty()) return;
+
+    QUrl url("https://en.wikipedia.org/w/api.php");
+    QUrlQuery q;
+    for (const auto &[key, value] : {std::pair{"action", "query"}, {"format", "json"}, {"formatversion", "2"},
+                                    {"redirects", "1"}, {"prop", "pageimages|extracts"}, {"piprop", "thumbnail"},
+                                    {"pithumbsize", "640"}, {"pilimit", "20"}, {"exintro", "1"},
+                                    {"explaintext", "1"}, {"exsentences", "3"}, {"exlimit", "20"}})
+        q.addQueryItem(key, value);
+    q.addQueryItem("titles", titles.join('|'));
+    url.setQuery(q);
+
+    QNetworkReply *reply = m_network.get(request(url));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, wanted] {
+        reply->deleteLater();
+        for (const auto &w : wanted) m_infoPending.remove(w.id);
+        const QJsonObject query = QJsonDocument::fromJson(reply->readAll()).object().value("query").toObject();
+        if (reply->error() != QNetworkReply::NoError || query.isEmpty()) return; // tried again on the next minute
+
+        // Follow "M31" -> "Messier 31" -> "Andromeda Galaxy" to the page.
+        QHash<QString, QString> renamed;
+        for (const char *key : {"normalized", "redirects"})
+            for (const auto &r : query.value(key).toArray())
+                renamed.insert(r.toObject().value("from").toString(), r.toObject().value("to").toString());
+        QHash<QString, QJsonObject> pages;
+        for (const auto &p : query.value("pages").toArray())
+            if (!p.toObject().contains("missing")) pages.insert(p.toObject().value("title").toString(), p.toObject());
+
+        for (const auto &w : wanted) {
+            QJsonObject best;
+            for (QString title : w.titles) {
+                for (int hops = 0; hops < 3 && renamed.contains(title); ++hops) title = renamed.value(title);
+                const QJsonObject page = pages.value(title);
+                if (page.isEmpty()) continue;
+                if (best.isEmpty()) best = page;
+                if (page.contains("thumbnail")) { best = page; break; }
+            }
+            const QString title = best.value("title").toString();
+            m_objectInfo[w.id] = QVariantMap{
+                {"title", title},
+                {"image", best.value("thumbnail").toObject().value("source").toString()},
+                {"extract", cleanExtract(best.value("extract").toString())},
+                {"url", title.isEmpty() ? QString() : "https://en.wikipedia.org/wiki/" + QString(title).replace(' ', '_')},
+            };
+        }
+        emit objectInfoChanged();
+        fetchImages();
+
+        QDir().mkpath(QFileInfo(objectInfoPath()).absolutePath());
+        QSaveFile cache(objectInfoPath());
+        if (cache.open(QIODevice::WriteOnly)) {
+            cache.write(QJsonDocument(QJsonObject::fromVariantMap(m_objectInfo)).toJson(QJsonDocument::Compact));
+            cache.commit();
+        }
+    });
+}
+
+// Tonight's targets' pictures are downloaded ahead of the first hover and
+// kept on disk, so a card opens with its picture already there. Anything not
+// on disk is fetched at launch; a failed download waits ten minutes.
+void Backend::fetchImages() {
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    for (const auto &t : std::as_const(m_targets)) {
+        const QString id = t.toMap()["id"].toString();
+        const QVariantMap info = m_objectInfo.value(id).toMap();
+        const QString image = info.value("image").toString();
+        if (image.isEmpty() || info.contains("file") || m_imagePending.contains(id)
+            || m_imageRetryAt.value(id) > now)
+            continue;
+        m_imagePending.insert(id);
+        QNetworkReply *reply = m_network.get(request(QUrl(image)));
+        connect(reply, &QNetworkReply::finished, this, [this, reply, id, image] {
+            reply->deleteLater();
+            m_imagePending.remove(id);
+            const QByteArray data = reply->readAll();
+            if (reply->error() != QNetworkReply::NoError || data.isEmpty()) {
+                m_imageRetryAt.insert(id, QDateTime::currentSecsSinceEpoch() + 600);
+                return;
+            }
+            const QString path = imagePath(id, image);
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QSaveFile file(path);
+            if (!file.open(QIODevice::WriteOnly)) return;
+            file.write(data);
+            if (!file.commit()) return;
+            QVariantMap info = m_objectInfo.value(id).toMap();
+            info["file"] = QUrl::fromLocalFile(path).toString();
+            m_objectInfo[id] = info;
+            emit objectInfoChanged();
+        });
+    }
+}
+
+void Backend::loadCatalog() {
+    QHash<QString, QByteArray> files;
+    for (const auto &source : SkyData::sources()) {
+        QFile f(cacheDir("catalog/") + source.file);
+        if (f.open(QIODevice::ReadOnly)) files.insert(source.file, f.readAll());
+    }
+    m_catalog = SkyData::assemble(files);
+}
+
+// Downloads whichever catalog file is missing or old, then rebuilds the sky
+// from them once all are in. Until then the sky comes from the built-in list.
+void Backend::fetchCatalog() {
+    QStringList wanted;
+    for (const auto &source : SkyData::sources()) {
+        const QFileInfo f(cacheDir("catalog/") + source.file);
+        if (!f.exists() || f.size() == 0 || f.lastModified().daysTo(QDateTime::currentDateTime()) > CatalogMaxAgeDays
+            || !m_catalog.full)
+            wanted << source.file;
+    }
+    if (wanted.isEmpty()) return;
+
+    auto remaining = std::make_shared<int>(int(wanted.size()));
+    for (const auto &source : SkyData::sources()) {
+        if (!wanted.contains(source.file)) continue;
+        begin();
+        QNetworkRequest r = request(QUrl(source.url));
+        r.setTransferTimeout(60000);
+        QNetworkReply *reply = m_network.get(r);
+        const QString file = source.file;
+        connect(reply, &QNetworkReply::finished, this, [this, reply, file, remaining] {
+            reply->deleteLater();
+            end();
+            const QByteArray data = reply->readAll();
+            if (reply->error() == QNetworkReply::NoError && !data.isEmpty()) {
+                QDir().mkpath(cacheDir("catalog"));
+                QSaveFile out(cacheDir("catalog/") + file);
+                if (out.open(QIODevice::WriteOnly)) {
+                    out.write(data);
+                    out.commit();
+                }
+            }
+            if (--*remaining > 0) return;
+            const bool wasFull = m_catalog.full;
+            loadCatalog();
+            if (m_catalog.full || wasFull) recompute();
+        });
+    }
 }

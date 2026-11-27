@@ -31,9 +31,12 @@ Rectangle {
             }
             Repeater {
                 model: [
-                    ["Space", qsTr("Refresh location and forecast")],
+                    ["S", qsTr("Set the location on the map")],
+                    ["Space", qsTr("Refresh the forecast")],
                     ["← →", qsTr("Move the sky map by 30 minutes")],
                     ["0", qsTr("Sky map back to now")],
+                    ["+ −", qsTr("Zoom the sky map")],
+                    ["R", qsTr("Whole sky again")],
                     ["C", qsTr("Constellation lines")],
                     ["L", qsTr("Labels on the sky map")],
                     ["?", qsTr("This help")],

@@ -3,14 +3,48 @@
 
 #include <QGuiApplication>
 #include <QIcon>
+#include <QNetworkAccessManager>
+#include <QNetworkDiskCache>
+#include <QQmlNetworkAccessManagerFactory>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QStandardPaths>
 #include <QUrl>
 
 #include "backend.h"
 #include "theme.h"
 #include "translator.h"
+
+namespace {
+
+// The location map's tiles load through QML's network access. Tile servers
+// ask clients to name themselves, and to keep what they've fetched.
+class TileNetwork : public QNetworkAccessManager {
+public:
+    explicit TileNetwork(QObject *parent) : QNetworkAccessManager(parent) {
+        auto *cache = new QNetworkDiskCache(this);
+        cache->setCacheDirectory(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+                                 + "/astrographer/tiles");
+        cache->setMaximumCacheSize(200 * 1024 * 1024);
+        setCache(cache);
+    }
+
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &original, QIODevice *data) override {
+        QNetworkRequest r(original);
+        r.setHeader(QNetworkRequest::UserAgentHeader, "astrographer/0.1 (+https://github.com/becomm/Omarchy-astrographer)");
+        r.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
+        return QNetworkAccessManager::createRequest(op, r, data);
+    }
+};
+
+class TileNetworkFactory : public QQmlNetworkAccessManagerFactory {
+public:
+    QNetworkAccessManager *create(QObject *parent) override { return new TileNetwork(parent); }
+};
+
+} // namespace
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -32,7 +66,9 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend;
 
+    TileNetworkFactory tiles; // outlives the engine that uses it
     QQmlApplicationEngine engine;
+    engine.setNetworkAccessManagerFactory(&tiles);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);

@@ -22,15 +22,22 @@ ApplicationWindow {
 
     Timer { interval: 1000; running: true; repeat: true; onTriggered: win.now = new Date() }
 
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
+    // No place yet: nothing can be worked out, so ask for one first.
+    Component.onCompleted: if (backend.location.lat === undefined) picker.open()
+
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible && !picker.visible; onActivated: win.helpVisible = false }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.refresh() }
-    Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; onActivated: sky.showLines = !sky.showLines }
-    Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; onActivated: backend.shiftSky(-30) }
-    Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; onActivated: backend.shiftSky(30) }
-    Shortcut { sequence: "0"; context: Qt.ApplicationShortcut; onActivated: backend.resetSky() }
-    Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; onActivated: sky.showLabels = !sky.showLabels }
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: backend.refresh() }
+    Shortcut { sequence: "C"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: sky.showLines = !sky.showLines }
+    Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: backend.shiftSky(-30) }
+    Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: backend.shiftSky(30) }
+    Shortcut { sequence: "0"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: backend.resetSky() }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: picker.open() }
+    Shortcut { sequences: ["+", "="]; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: sky.zoomBy(1.6) }
+    Shortcut { sequence: "-"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: sky.zoomBy(1 / 1.6) }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: sky.resetView() }
+    Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; enabled: !picker.visible; onActivated: sky.showLabels = !sky.showLabels }
 
     // Colours, type and formatting shared by every panel.
     QtObject {
@@ -47,9 +54,26 @@ ApplicationWindow {
 
         function locale() { translator.language; return Qt.locale() }
         function number(v, digits) { return Number(v).toLocaleString(locale(), 'f', digits) }
-        function time(ms) { return ms ? locale().toString(new Date(ms), "HH:mm") : "—" }
-        function hour(ms) { return locale().toString(new Date(ms), "HH") }
-        function day(ms) { return ms ? locale().toString(new Date(ms), "d MMM") : "—" }
+        // Times are the clock at the observing place, not this computer's:
+        // a Date shifted so its local fields read the place's time.
+        function siteDate(ms) {
+            backend.timeZone
+            const d = new Date(ms)
+            return new Date(ms + backend.utcOffset(ms) * 1000 + d.getTimezoneOffset() * 60000)
+        }
+        function time(ms) { return ms ? locale().toString(siteDate(ms), "HH:mm") : "—" }
+        function hour(ms) { return locale().toString(siteDate(ms), "HH") }
+        function day(ms) { return ms ? locale().toString(siteDate(ms), "d MMM") : "—" }
+        // "Santiago time" when the place keeps another clock than this computer.
+        function zoneName() {
+            backend.timeZone
+            if (!backend.timeZone.length || backend.sameTimeAsHere()) return ""
+            const offset = backend.utcOffset(Date.now()) / 60
+            const sign = offset < 0 ? "−" : "+"
+            const h = Math.floor(Math.abs(offset) / 60), m = Math.abs(offset) % 60
+            return qsTr("%1 time").arg(backend.timeZone.split("/").pop().replace(/_/g, " "))
+                + "  UTC" + sign + h + (m ? ":" + String(m).padStart(2, "0") : "")
+        }
         function hours(h) {
             const m = Math.floor(h * 60) % 1440
             return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0")
@@ -145,23 +169,58 @@ ApplicationWindow {
                         }
                     }
                     Text {
-                        text: backend.location.lat === undefined ? qsTr("Locating…")
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: backend.location.lat === undefined ? qsTr("No location set")
                               : (backend.location.name ? backend.location.name + "   " : "")
                                 + ui.latitude(backend.location.lat) + "  " + ui.longitude(backend.location.lon)
-                        color: ui.muted
+                        color: backend.location.lat === undefined ? ui.warn : ui.muted
                         font.family: ui.sans
                         font.pixelSize: 12
                     }
                 }
+                // Opens the world map to pick the place on.
+                Rectangle {
+                    implicitWidth: setLabel.implicitWidth + 24
+                    implicitHeight: 26
+                    radius: theme.radius
+                    color: setArea.containsMouse ? Qt.alpha(theme.accent, 0.12) : "transparent"
+                    border.color: Qt.alpha(theme.accent, setArea.containsMouse ? 0.8 : 0.45)
+                    border.width: 1
+                    Text {
+                        id: setLabel
+                        anchors.centerIn: parent
+                        text: qsTr("Set location").toUpperCase()
+                        color: theme.accent
+                        font.family: ui.sans
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.6
+                    }
+                    MouseArea {
+                        id: setArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: picker.open()
+                    }
+                }
                 Item { Layout.fillWidth: true }
+                // Another clock than this computer's: say whose.
                 Text {
-                    text: ui.locale().toString(win.now, "dddd d MMMM")
+                    visible: text.length > 0
+                    text: { win.now; return ui.zoneName() }
+                    color: theme.accent
+                    font.family: ui.sans
+                    font.pixelSize: 11
+                }
+                Text {
+                    text: ui.locale().toString(ui.siteDate(win.now.getTime()), "dddd d MMMM")
                     color: ui.muted
                     font.family: ui.sans
                     font.pixelSize: 12
                 }
                 Text {
-                    text: ui.locale().toString(win.now, "HH:mm")
+                    text: ui.locale().toString(ui.siteDate(win.now.getTime()), "HH:mm")
                     color: ui.text
                     font.family: ui.mono
                     font.pixelSize: 15
@@ -187,12 +246,6 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                 }
-
-                TargetsPanel {
-                    Layout.preferredWidth: 420
-                    Layout.maximumWidth: 420
-                    Layout.fillHeight: true
-                }
             }
 
             Text {
@@ -207,5 +260,6 @@ ApplicationWindow {
         }
 
         HelpOverlay { anchors.fill: parent; visible: win.helpVisible; onClosed: win.helpVisible = false }
+        LocationPicker { id: picker; anchors.fill: parent }
     }
 }
