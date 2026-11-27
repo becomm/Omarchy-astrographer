@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Astrographer
+Comment=Tonight's sky: clouds, the Moon, the stars and the best deep-sky targets
+Comment[fr]=Le ciel de cette nuit : nuages, Lune, étoiles et meilleures cibles du ciel profond
+Exec=astrographer
+Icon=astrographer
+Terminal=false
+Categories=Education;Science;Astronomy;
+StartupWMClass=astrographer

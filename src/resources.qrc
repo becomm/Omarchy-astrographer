@@ -1,0 +1,15 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="Card.qml">Card.qml</file>
+        <file alias="Stat.qml">Stat.qml</file>
+        <file alias="WeatherPanel.qml">WeatherPanel.qml</file>
+        <file alias="MoonPanel.qml">MoonPanel.qml</file>
+        <file alias="MoonDisc.qml">MoonDisc.qml</file>
+        <file alias="MoonArc.qml">MoonArc.qml</file>
+        <file alias="SkyMap.qml">SkyMap.qml</file>
+        <file alias="TargetsPanel.qml">TargetsPanel.qml</file>
+        <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
+        <file alias="i18n/fr.json">i18n/fr.json</file>
+    </qresource>
+</RCC>
