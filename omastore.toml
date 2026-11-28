@@ -1,7 +1,7 @@
 kind = "app"
 name = "Astrographer"
 summary = "Plan tonight's astrophotography: clear-sky score, the Moon, the site's Bortle class, a zoomable sky map and the 20 best deep-sky targets, anywhere on Earth."
-categories = ["Science", "Education", "Astronomy"]
+categories = ["Science", "Astronomy"]
 icon = "pkgbuild/astrographer.svg"
 screenshots = [
   "docs/overview.png",

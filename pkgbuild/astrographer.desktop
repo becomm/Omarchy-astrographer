@@ -6,5 +6,5 @@ Comment[fr]=Le ciel de cette nuit : nuages, Lune, étoiles et meilleures cibles 
 Exec=astrographer
 Icon=astrographer
 Terminal=false
-Categories=Education;Science;Astronomy;
+Categories=Science;Astronomy;
 StartupWMClass=astrographer
