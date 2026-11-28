@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "Fuori dall'atlante dell'inquinamento luminoso (da 75° N a 65° S)",
   "Zenith %1 – %2 mag/arcsec²": "Zenit %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Zenit più luminoso di %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Stima basata sulla luminosità artificiale del cielo allo zenit, non osservata su tutto il cielo. World Atlas 2025, David Lorenz, da dati VIIRS."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Stima basata sulla luminosità artificiale del cielo allo zenit, non osservata su tutto il cielo. World Atlas 2025, David Lorenz, da dati VIIRS.",
+  "Light pollution": "Inquinamento luminoso",
+  "Preparing the light pollution map…": "Preparazione della mappa dell'inquinamento luminoso…",
+  "Light pollution map unavailable": "Mappa dell'inquinamento luminoso non disponibile"
 }

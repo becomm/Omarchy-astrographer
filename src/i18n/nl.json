@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "Buiten de lichtvervuilingsatlas (75° NB tot 65° ZB)",
   "Zenith %1 – %2 mag/arcsec²": "Zenit %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Zenit helderder dan %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Geschat op basis van de kunstmatige hemelhelderheid recht boven, niet waargenomen over de hele hemel. World Atlas 2025, David Lorenz, op basis van VIIRS-gegevens."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Geschat op basis van de kunstmatige hemelhelderheid recht boven, niet waargenomen over de hele hemel. World Atlas 2025, David Lorenz, op basis van VIIRS-gegevens.",
+  "Light pollution": "Lichtvervuiling",
+  "Preparing the light pollution map…": "Lichtvervuilingskaart voorbereiden…",
+  "Light pollution map unavailable": "Lichtvervuilingskaart niet beschikbaar"
 }

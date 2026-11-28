@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "Lasmuigh d'atlas an truaillithe solais (75° T go 65° D)",
   "Zenith %1 – %2 mag/arcsec²": "Seinit %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Seinit níos gile ná %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Meastachán ó ghile shaorga na spéire go díreach os cionn, ní breathnú ar an spéir ar fad. World Atlas 2025, David Lorenz, ó shonraí VIIRS."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Meastachán ó ghile shaorga na spéire go díreach os cionn, ní breathnú ar an spéir ar fad. World Atlas 2025, David Lorenz, ó shonraí VIIRS.",
+  "Light pollution": "Truailliú solais",
+  "Preparing the light pollution map…": "Léarscáil an truaillithe solais á hullmhú…",
+  "Light pollution map unavailable": "Níl léarscáil an truaillithe solais ar fáil"
 }

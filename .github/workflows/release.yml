@@ -1,0 +1,63 @@
+name: Release
+
+# Pushing a v* tag builds the Linux tarballs OmaStore installs and publishes
+# them, with checksums and a build provenance attestation, to that release.
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            image: archlinux:latest
+          # No official Arch image for ARM: Arch Linux ARM's community image.
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: menci/archlinuxarm:latest
+    runs-on: ${{ matrix.runner }}
+    # Built on Arch, so the binary links the same Qt that Omarchy users have.
+    container: ${{ matrix.image }}
+    env:
+      VERSION: ${{ github.ref_name }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Dependencies
+        run: pacman -Syu --noconfirm --needed base-devel qt6-base qt6-declarative zlib
+      - uses: actions/checkout@v7
+      - name: Test
+        run: ./bin/test
+      - name: Build and package
+        run: ./bin/package "${VERSION#v}" "$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: dist/*.tar.gz
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write       # provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum ./*.tar.gz > checksums.txt
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.tar.gz
+            dist/checksums.txt

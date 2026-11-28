@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "Ārpus gaismas piesārņojuma atlanta (no 75° Z līdz 65° D)",
   "Zenith %1 – %2 mag/arcsec²": "Zenīts %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Zenīts spožāks par %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Novērtēts pēc mākslīgā debess spožuma zenītā, nevis novērots visās debesīs. World Atlas 2025, David Lorenz, pēc VIIRS datiem."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Novērtēts pēc mākslīgā debess spožuma zenītā, nevis novērots visās debesīs. World Atlas 2025, David Lorenz, pēc VIIRS datiem.",
+  "Light pollution": "Gaismas piesārņojums",
+  "Preparing the light pollution map…": "Sagatavo gaismas piesārņojuma karti…",
+  "Light pollution map unavailable": "Gaismas piesārņojuma karte nav pieejama"
 }

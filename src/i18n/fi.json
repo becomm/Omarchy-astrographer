@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "Valosaastekartaston ulkopuolella (75° P – 65° E)",
   "Zenith %1 – %2 mag/arcsec²": "Zeniitti %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Zeniitti kirkkaampi kuin %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Arvioitu keinotekoisesta taivaan kirkkaudesta suoraan ylhäällä, ei havaittu koko taivaalta. World Atlas 2025, David Lorenz, VIIRS-aineiston pohjalta."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Arvioitu keinotekoisesta taivaan kirkkaudesta suoraan ylhäällä, ei havaittu koko taivaalta. World Atlas 2025, David Lorenz, VIIRS-aineiston pohjalta.",
+  "Light pollution": "Valosaaste",
+  "Preparing the light pollution map…": "Valmistellaan valosaastekarttaa…",
+  "Light pollution map unavailable": "Valosaastekartta ei ole saatavilla"
 }

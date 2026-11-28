@@ -29,9 +29,11 @@ ApplicationWindow {
     Timer { interval: 1000; running: true; repeat: true; onTriggered: win.now = new Date() }
 
     // Sets the view up for a screenshot (see main.cpp): a JSON object of
-    // {search, pick, zoom: [zoom, x, y], hover: rank, bortle, help}.
+    // {search, pick, picker, lightMap, zoom: [zoom, x, y], hover: rank, bortle, help}.
     function shoot(json) {
         const a = JSON.parse(json)
+        if (a.lightMap) backend.lightMapShown = true
+        if (a.picker) picker.open()
         if (a.search) picker.searchFor(a.search, a.pick)
         if (a.zoom) sky.setView(a.zoom[0], a.zoom[1], a.zoom[2])
         if (a.hover) sky.hoverRank(a.hover)

@@ -368,6 +368,47 @@ private slots:
         QCOMPARE(error, QString("outside the atlas"));
     }
 
+    // The zone map built from a picture gives back its zones, and its tiles
+    // paint them where Web Mercator puts them.
+    void zoneMapMatchesTheAtlas()
+    {
+        QImage image(720, 280, QImage::Format_Indexed8); // 2 pixels a degree
+        QVector<QRgb> colors;
+        for (const auto &z : LightPollution::zones()) colors << z.color;
+        image.setColorTable(colors);
+        quint32 seed = 11;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                seed = seed * 1664525u + 1013904223u;
+                image.setPixel(x, y, x < 360 ? (seed >> 24) % 15 : 6); // noise west, zone 3b east
+            }
+        QTemporaryDir dir;
+        const QString png = dir.filePath("atlas.png"), zones = dir.filePath("atlas.zones");
+        QVERIFY(image.save(png, "PNG"));
+        QFile file(png);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString error;
+        QVERIFY2(LightPollution::ZoneMap::build(file, zones, &error), qPrintable(error));
+        const auto map = LightPollution::ZoneMap::open(zones, &error);
+        QVERIFY2(map, qPrintable(error));
+        QCOMPARE(map->width(), 720);
+        QCOMPARE(map->height(), 280);
+        for (const auto &[lat, lon] : QList<QPair<double, double>>{{48.85, -122.35}, {-23.3, -16.2}, {74.9, -179.9}, {-64.9, -0.1}})
+            QCOMPARE(map->zoneAt(lat, lon), LightPollution::zoneOf(image.pixel(LightPollution::pixelAt(lat, lon, 720, 280))));
+        QCOMPARE(map->zoneAt(10, 90), 6);
+        QCOMPARE(map->zoneAt(80, 0), -1);
+
+        // Tile 2/3/1 lies east of 90° E, from about 67° N to the equator: all 3b.
+        const QImage tile = map->tile(2, 3, 1);
+        QCOMPARE(tile.size(), QSize(256, 256));
+        QCOMPARE(QColor(tile.pixel(128, 200)).rgb() & 0xffffff, qRgb(31, 161, 42) & 0xffffff);
+        QCOMPARE(qAlpha(tile.pixel(128, 200)), 255);
+        // The tile above it starts north of 75° N, outside the atlas.
+        const QImage north = map->tile(2, 3, 0);
+        QCOMPARE(qAlpha(north.pixel(128, 0)), 0);
+        QCOMPARE(qAlpha(north.pixel(128, 255)), 255);
+    }
+
     // With the real atlas downloaded by the app: a city, a dark site.
     void lightPollutionRealAtlas()
     {

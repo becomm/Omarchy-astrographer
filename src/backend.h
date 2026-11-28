@@ -2,12 +2,16 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QMutex>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QSet>
 #include <QTimer>
 #include <QVariantMap>
 
+#include <memory>
+
+#include "lightpollution.h"
 #include "planner.h"
 #include "skydata.h"
 
@@ -34,6 +38,14 @@ class Backend : public QObject {
     // atlas downloads or is read, {missing: true} outside it, empty when
     // unknown.
     Q_PROPERTY(QVariantMap skyBrightness READ skyBrightness NOTIFY skyBrightnessChanged)
+    // The light pollution layer on the location map: whether it is switched
+    // on (kept for the next start), and how its tiles are coming along:
+    // "off", "preparing" (downloading or recoding the atlas), "ready" or
+    // "failed".
+    Q_PROPERTY(bool lightMapShown READ lightMapShown WRITE setLightMapShown NOTIFY lightMapChanged)
+    Q_PROPERTY(QString lightMap READ lightMap NOTIFY lightMapChanged)
+    // The atlas zones for the layer's key: [{zone, bortle, color}].
+    Q_PROPERTY(QVariantList lightZones READ lightZones CONSTANT)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -51,6 +63,12 @@ public:
     QVariantMap objectInfo() const { return m_objectInfo; }
     QString timeZone() const { return m_timeZone; }
     QVariantMap skyBrightness() const { return m_skyBrightness; }
+    bool lightMapShown() const { return m_lightMapShown; }
+    void setLightMapShown(bool shown);
+    QString lightMap() const { return m_lightMapState; }
+    QVariantList lightZones() const;
+    // The layer's tiles come from here, on the image provider's threads.
+    std::shared_ptr<const LightPollution::ZoneMap> zoneMap() const;
 
     // Seconds east of UTC at the place, at that moment (milliseconds since
     // the epoch); this computer's own offset while the place's is unknown.
@@ -84,6 +102,7 @@ signals:
     void objectInfoChanged();
     void timeZoneChanged();
     void skyBrightnessChanged();
+    void lightMapChanged();
     void placeFound(double lat, double lon, const QString &name);
     void placesFound(const QString &query, const QVariantList &places, const QString &error);
 
@@ -100,6 +119,9 @@ private:
     void lookupSkyBrightness();
     void fetchAtlas();
     void setSkyBrightness(const QVariantMap &value);
+    void prepareLightMap();
+    void setLightMapState(const QString &state);
+    static QString lightMapSettingPath();
     void recompute();
     void begin();
     void end();
@@ -109,6 +131,10 @@ private:
 
     QVariantMap m_location, m_night, m_moon, m_sky, m_weather, m_objectInfo, m_skyBrightness;
     bool m_atlasPending = false;
+    bool m_lightMapShown = false;
+    QString m_lightMapState = QStringLiteral("off");
+    mutable QMutex m_zoneMapLock;
+    std::shared_ptr<const LightPollution::ZoneMap> m_zoneMap;
     QSet<QString> m_infoPending, m_imagePending;
     QHash<QString, qint64> m_imageRetryAt; // seconds since the epoch
     SkyData::Sky m_catalog;

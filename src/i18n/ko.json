@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "광공해 지도 범위 밖 (북위 75° ~ 남위 65°)",
   "Zenith %1 – %2 mag/arcsec²": "천정 %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "천정이 %1 mag/arcsec²보다 밝음",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "천정의 인공 하늘 밝기로 추정한 값이며, 전천을 관측한 것이 아닙니다. World Atlas 2025, David Lorenz, VIIRS 데이터 기반."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "천정의 인공 하늘 밝기로 추정한 값이며, 전천을 관측한 것이 아닙니다. World Atlas 2025, David Lorenz, VIIRS 데이터 기반.",
+  "Light pollution": "광공해",
+  "Preparing the light pollution map…": "광공해 지도를 준비하는 중…",
+  "Light pollution map unavailable": "광공해 지도를 사용할 수 없음"
 }

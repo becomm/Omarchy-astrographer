@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "A fényszennyezési atlaszon kívül (é. sz. 75° és d. sz. 65° között)",
   "Zenith %1 – %2 mag/arcsec²": "Zenit %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "A zenit fényesebb, mint %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "A zenitben mérhető mesterséges égi fényességből becsülve, nem a teljes égbolton megfigyelve. World Atlas 2025, David Lorenz, VIIRS-adatok alapján."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "A zenitben mérhető mesterséges égi fényességből becsülve, nem a teljes égbolton megfigyelve. World Atlas 2025, David Lorenz, VIIRS-adatok alapján.",
+  "Light pollution": "Fényszennyezés",
+  "Preparing the light pollution map…": "A fényszennyezési térkép előkészítése…",
+  "Light pollution map unavailable": "A fényszennyezési térkép nem érhető el"
 }

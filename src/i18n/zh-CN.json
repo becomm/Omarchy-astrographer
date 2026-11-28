@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "超出光污染地图集范围（北纬 75° 至南纬 65°）",
   "Zenith %1 – %2 mag/arcsec²": "天顶 %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "天顶亮于 %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "根据天顶的人工天空亮度估算，并非全天实测。World Atlas 2025，David Lorenz，基于 VIIRS 数据。"
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "根据天顶的人工天空亮度估算，并非全天实测。World Atlas 2025，David Lorenz，基于 VIIRS 数据。",
+  "Light pollution": "光污染",
+  "Preparing the light pollution map…": "正在准备光污染地图…",
+  "Light pollution map unavailable": "光污染地图不可用"
 }

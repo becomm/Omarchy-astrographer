@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "Izvan atlasa svjetlosnog onečišćenja (od 75° s. š. do 65° j. š.)",
   "Zenith %1 – %2 mag/arcsec²": "Zenit %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Zenit svjetliji od %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Procjena prema umjetnoj svjetlini neba u zenitu, a ne opažanje cijelog neba. World Atlas 2025, David Lorenz, prema podacima VIIRS-a."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Procjena prema umjetnoj svjetlini neba u zenitu, a ne opažanje cijelog neba. World Atlas 2025, David Lorenz, prema podacima VIIRS-a.",
+  "Light pollution": "Svjetlosno onečišćenje",
+  "Preparing the light pollution map…": "Priprema karte svjetlosnog onečišćenja…",
+  "Light pollution map unavailable": "Karta svjetlosnog onečišćenja nije dostupna"
 }

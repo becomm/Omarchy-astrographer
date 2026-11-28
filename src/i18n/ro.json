@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "În afara atlasului poluării luminoase (de la 75° N la 65° S)",
   "Zenith %1 – %2 mag/arcsec²": "Zenit %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Zenit mai luminos de %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Estimat din strălucirea artificială a cerului la zenit, nu observat pe tot cerul. World Atlas 2025, David Lorenz, pe baza datelor VIIRS."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Estimat din strălucirea artificială a cerului la zenit, nu observat pe tot cerul. World Atlas 2025, David Lorenz, pe baza datelor VIIRS.",
+  "Light pollution": "Poluare luminoasă",
+  "Preparing the light pollution map…": "Se pregătește harta poluării luminoase…",
+  "Light pollution map unavailable": "Harta poluării luminoase nu este disponibilă"
 }

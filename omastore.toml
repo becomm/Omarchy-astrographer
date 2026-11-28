@@ -1,0 +1,22 @@
+kind = "app"
+name = "Astrographer"
+summary = "Plan tonight's astrophotography: clear-sky score, the Moon, the site's Bortle class, a zoomable sky map and the 20 best deep-sky targets, anywhere on Earth."
+categories = ["Science", "Education", "Astronomy"]
+icon = "pkgbuild/astrographer.svg"
+screenshots = [
+  "docs/overview.png",
+  "docs/card.png",
+  "docs/zoom.png",
+  "docs/southern.png",
+  "docs/tiled.png",
+]
+
+# The repository is "Omarchy-astrographer" but the binary is "astrographer",
+# so the executable cannot be inferred from the repo name.
+[linux.x86_64]
+asset = "astrographer-{version}-x86_64-linux.tar.gz"
+exec = "astrographer-{version}-x86_64-linux/bin/astrographer"
+
+[linux.aarch64]
+asset = "astrographer-{version}-aarch64-linux.tar.gz"
+exec = "astrographer-{version}-aarch64-linux/bin/astrographer"

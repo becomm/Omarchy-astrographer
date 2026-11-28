@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "Εκτός του άτλαντα φωτορύπανσης (75° Β έως 65° Ν)",
   "Zenith %1 – %2 mag/arcsec²": "Ζενίθ %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Ζενίθ φωτεινότερο από %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Εκτίμηση από την τεχνητή λαμπρότητα του ουρανού στο ζενίθ, όχι παρατήρηση σε όλο τον ουρανό. World Atlas 2025, David Lorenz, από δεδομένα VIIRS."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Εκτίμηση από την τεχνητή λαμπρότητα του ουρανού στο ζενίθ, όχι παρατήρηση σε όλο τον ουρανό. World Atlas 2025, David Lorenz, από δεδομένα VIIRS.",
+  "Light pollution": "Φωτορύπανση",
+  "Preparing the light pollution map…": "Προετοιμασία του χάρτη φωτορύπανσης…",
+  "Light pollution map unavailable": "Ο χάρτης φωτορύπανσης δεν είναι διαθέσιμος"
 }

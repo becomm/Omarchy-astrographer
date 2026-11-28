@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "Už šviesos taršos atlaso ribų (nuo 75° š. pl. iki 65° p. pl.)",
   "Zenith %1 – %2 mag/arcsec²": "Zenitas %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "Zenitas ryškesnis nei %1 mag/arcsec²",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Įvertinta pagal dirbtinį dangaus ryškį zenite, o ne stebint visą dangų. World Atlas 2025, David Lorenz, pagal VIIRS duomenis."
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Įvertinta pagal dirbtinį dangaus ryškį zenite, o ne stebint visą dangų. World Atlas 2025, David Lorenz, pagal VIIRS duomenis.",
+  "Light pollution": "Šviesos tarša",
+  "Preparing the light pollution map…": "Ruošiamas šviesos taršos žemėlapis…",
+  "Light pollution map unavailable": "Šviesos taršos žemėlapis nepasiekiamas"
 }

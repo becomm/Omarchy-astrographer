@@ -57,6 +57,10 @@ which estimates the sky straight up, from 75° N to 65° S.
 **Set location** opens a world map: search for a site, or click where you
 observe, then **Use this location**.
 
+Switch on **Light pollution** (or press B) to see the atlas over the map in
+its Bortle colours, and find a darker site nearby. The first time, the atlas
+is prepared for the map in a few seconds; the switch is remembered.
+
 Everything is worked out again for that place, south of the equator too, and
 times follow its clock. When it keeps a different time from your computer the
 header says so ("Darwin time UTC+9:30"), so you can plan a trip from home.
@@ -98,7 +102,11 @@ need a CJK font such as `noto-fonts-cjk`.
 
 ## Install
 
-On Omarchy or another Arch-based system:
+From OmaStore, Omarchy's app store: search for Astrographer, or open
+`omastore://becomm/Omarchy-astrographer`. It needs the Qt 6 packages
+`qt6-base`, `qt6-declarative` and `qt6-wayland`, which Omarchy has.
+
+Or build it yourself, on Omarchy or another Arch-based system:
 
 ```sh
 sudo pacman -S --needed git base-devel qt6-base qt6-declarative qt6-wayland zlib

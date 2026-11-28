@@ -63,7 +63,7 @@ QString cleanExtract(const QString &text) {
 
 QNetworkRequest request(const QUrl &url) {
     QNetworkRequest r(url);
-    r.setHeader(QNetworkRequest::UserAgentHeader, "astrographer/0.1 (+https://github.com/becomm/Omarchy-astrographer)");
+    r.setHeader(QNetworkRequest::UserAgentHeader, "astrographer/0.2 (+https://github.com/becomm/Omarchy-astrographer)");
     r.setTransferTimeout(15000);
     return r;
 }
@@ -85,6 +85,7 @@ Backend::Backend(QObject *parent) : QObject(parent) {
     QFile::remove(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
                   + "/astrographer/location.json");
     loadLocation();
+    if (QFileInfo::exists(lightMapSettingPath())) setLightMapShown(true);
     QFile zone(timeZonePath());
     if (!m_location.isEmpty() && zone.open(QIODevice::ReadOnly)) {
         const QJsonObject o = QJsonDocument::fromJson(zone.readAll()).object();
@@ -587,7 +588,7 @@ void Backend::lookupSkyBrightness() {
 }
 
 // The atlas is 13 MB and changes once a year: downloaded the first time a
-// place needs it, then kept.
+// place or the map's light pollution layer needs it, then kept.
 void Backend::fetchAtlas() {
     if (m_atlasPending) return;
     m_atlasPending = true;
@@ -599,13 +600,95 @@ void Backend::fetchAtlas() {
         reply->deleteLater();
         end();
         m_atlasPending = false;
+        const auto failed = [this] {
+            if (m_skyBrightness.value("pending").toBool()) setSkyBrightness({});
+            if (m_lightMapState == QLatin1String("preparing")) setLightMapState("failed");
+        };
         const QByteArray data = reply->readAll();
-        if (reply->error() != QNetworkReply::NoError || !data.startsWith("\x89PNG")) return setSkyBrightness({});
+        if (reply->error() != QNetworkReply::NoError || !data.startsWith("\x89PNG")) return failed();
         QDir().mkpath(QFileInfo(LightPollution::atlasFile()).absolutePath());
         QSaveFile out(LightPollution::atlasFile());
-        if (!out.open(QIODevice::WriteOnly)) return setSkyBrightness({});
+        if (!out.open(QIODevice::WriteOnly)) return failed();
         out.write(data);
-        if (!out.commit()) return setSkyBrightness({});
-        lookupSkyBrightness();
+        if (!out.commit()) return failed();
+        if (m_skyBrightness.value("pending").toBool()) lookupSkyBrightness();
+        if (m_lightMapState == QLatin1String("preparing")) {
+            m_lightMapState = "off"; // so prepareLightMap goes on to recode it
+            prepareLightMap();
+        }
+    });
+}
+
+// The location map's light pollution layer.
+QString Backend::lightMapSettingPath() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/astrographer/light-pollution-map";
+}
+
+void Backend::setLightMapShown(bool shown) {
+    if (shown == m_lightMapShown) return;
+    m_lightMapShown = shown;
+    emit lightMapChanged();
+    if (shown) {
+        QDir().mkpath(QFileInfo(lightMapSettingPath()).absolutePath());
+        QFile on(lightMapSettingPath());
+        if (on.open(QIODevice::WriteOnly)) on.write("on\n");
+        if (m_lightMapState == QLatin1String("failed")) m_lightMapState = "off"; // try again
+        prepareLightMap();
+    } else {
+        QFile::remove(lightMapSettingPath());
+    }
+}
+
+void Backend::setLightMapState(const QString &state) {
+    if (state == m_lightMapState) return;
+    m_lightMapState = state;
+    emit lightMapChanged();
+}
+
+std::shared_ptr<const LightPollution::ZoneMap> Backend::zoneMap() const {
+    QMutexLocker lock(&m_zoneMapLock);
+    return m_zoneMap;
+}
+
+QVariantList Backend::lightZones() const {
+    QVariantList list;
+    for (const auto &z : LightPollution::zones())
+        list << QVariantMap{{"zone", QString::fromLatin1(z.name)}, {"bortle", z.bortle}, {"color", QColor(z.color).name()}};
+    return list;
+}
+
+// Opens the recoded atlas; the first time, downloads the atlas if need be
+// and recodes it on a worker thread, which takes a few seconds.
+void Backend::prepareLightMap() {
+    if (m_lightMapState != QLatin1String("off")) return;
+    if (auto map = LightPollution::ZoneMap::open(LightPollution::zoneMapFile())) {
+        QMutexLocker lock(&m_zoneMapLock);
+        m_zoneMap = map;
+        lock.unlock();
+        return setLightMapState("ready");
+    }
+    setLightMapState("preparing");
+    if (!QFileInfo::exists(LightPollution::atlasFile())) return fetchAtlas();
+
+    begin();
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self] {
+        QFile atlas(LightPollution::atlasFile());
+        QString error;
+        const bool built = atlas.open(QIODevice::ReadOnly)
+                           && LightPollution::ZoneMap::build(atlas, LightPollution::zoneMapFile(), &error);
+        if (!built) qWarning("light pollution map: %s", qPrintable(error));
+        auto map = built ? LightPollution::ZoneMap::open(LightPollution::zoneMapFile(), &error) : nullptr;
+        if (!self) return;
+        QMetaObject::invokeMethod(self.data(), [self, map] {
+            if (!self) return;
+            Backend *b = self.data();
+            b->end();
+            if (!map) return b->setLightMapState("failed");
+            QMutexLocker lock(&b->m_zoneMapLock);
+            b->m_zoneMap = map;
+            lock.unlock();
+            b->setLightMapState("ready");
+        }, Qt::QueuedConnection);
     });
 }

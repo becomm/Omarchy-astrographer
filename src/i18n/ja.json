@@ -105,5 +105,8 @@
   "Outside the light pollution atlas (75° N to 65° S)": "光害アトラスの範囲外（北緯75°〜南緯65°）",
   "Zenith %1 – %2 mag/arcsec²": "天頂 %1 – %2 mag/arcsec²",
   "Zenith brighter than %1 mag/arcsec²": "天頂 %1 mag/arcsec² より明るい",
-  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "天頂の人工的な夜空の明るさからの推定値で、全天を観測したものではありません。World Atlas 2025、David Lorenz、VIIRS データに基づく。"
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "天頂の人工的な夜空の明るさからの推定値で、全天を観測したものではありません。World Atlas 2025、David Lorenz、VIIRS データに基づく。",
+  "Light pollution": "光害",
+  "Preparing the light pollution map…": "光害マップを準備中…",
+  "Light pollution map unavailable": "光害マップを利用できません"
 }

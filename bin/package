@@ -1,0 +1,24 @@
+#!/bin/sh
+# Builds the release tarball OmaStore installs:
+#   dist/astrographer-VERSION-ARCH-linux.tar.gz
+#     astrographer-VERSION-ARCH-linux/bin/astrographer, share/…, LICENSE, README.md
+# Usage: bin/package VERSION [ARCH]   (VERSION without the leading v)
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+version="${1:?usage: bin/package VERSION [ARCH]}"
+arch="${2:-$(uname -m)}"
+dir="astrographer-$version-$arch-linux"
+
+"$ROOT/bin/build"
+
+out="$ROOT/dist/$dir"
+rm -rf "$out" "$out.tar.gz"
+install -Dm755 "$ROOT/build/astrographer" "$out/bin/astrographer"
+strip "$out/bin/astrographer"
+install -Dm644 "$ROOT/pkgbuild/astrographer.svg" "$out/share/icons/hicolor/scalable/apps/astrographer.svg"
+install -Dm644 "$ROOT/pkgbuild/astrographer.desktop" "$out/share/applications/astrographer.desktop"
+install -Dm644 "$ROOT/LICENSE" "$out/LICENSE"
+install -Dm644 "$ROOT/README.md" "$out/README.md"
+tar -C "$ROOT/dist" -czf "$out.tar.gz" "$dir"
+echo "Packaged $out.tar.gz"

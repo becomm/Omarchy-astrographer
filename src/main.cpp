@@ -8,6 +8,7 @@
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickImageProvider>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QQuickStyle>
@@ -35,7 +36,7 @@ public:
 protected:
     QNetworkReply *createRequest(Operation op, const QNetworkRequest &original, QIODevice *data) override {
         QNetworkRequest r(original);
-        r.setHeader(QNetworkRequest::UserAgentHeader, "astrographer/0.1 (+https://github.com/becomm/Omarchy-astrographer)");
+        r.setHeader(QNetworkRequest::UserAgentHeader, "astrographer/0.2 (+https://github.com/becomm/Omarchy-astrographer)");
         r.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
         return QNetworkAccessManager::createRequest(op, r, data);
     }
@@ -46,12 +47,34 @@ public:
     QNetworkAccessManager *create(QObject *parent) override { return new TileNetwork(parent); }
 };
 
+// The location map's light pollution layer: image://lightpollution/z/x/y,
+// drawn from the recoded atlas on Qt's loader threads.
+class LightPollutionTiles : public QQuickImageProvider {
+public:
+    explicit LightPollutionTiles(const Backend *backend)
+        : QQuickImageProvider(QQuickImageProvider::Image, QQuickImageProvider::ForceAsynchronousImageLoading),
+          m_backend(backend) {}
+
+    QImage requestImage(const QString &id, QSize *size, const QSize &) override {
+        const QStringList parts = id.split('/');
+        const auto map = m_backend->zoneMap();
+        QImage tile = map && parts.size() == 3 ? map->tile(parts[0].toInt(), parts[1].toInt(), parts[2].toInt())
+                                               : QImage(256, 256, QImage::Format_ARGB32_Premultiplied);
+        if (!map || parts.size() != 3) tile.fill(Qt::transparent);
+        if (size) *size = tile.size();
+        return tile;
+    }
+
+private:
+    const Backend *m_backend;
+};
+
 } // namespace
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("astrographer");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion("0.2.0");
 
     // Matches the window to astrographer.desktop, so the compositor (Wayland
     // app_id) and the launcher pick up the installed icon.
@@ -71,6 +94,7 @@ int main(int argc, char *argv[]) {
     TileNetworkFactory tiles; // outlives the engine that uses it
     QQmlApplicationEngine engine;
     engine.setNetworkAccessManagerFactory(&tiles);
+    engine.addImageProvider("lightpollution", new LightPollutionTiles(&backend)); // the engine owns it
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);

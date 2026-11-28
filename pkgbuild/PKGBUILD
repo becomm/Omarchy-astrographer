@@ -1,5 +1,5 @@
 pkgname=astrographer
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Tonight at a glance: clear-sky score, the Moon, the sky overhead and the best deep-sky targets'
 arch=('x86_64' 'aarch64')

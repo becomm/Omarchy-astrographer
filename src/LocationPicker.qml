@@ -125,6 +125,7 @@ Rectangle {
     Shortcut { sequence: "Enter"; enabled: picker.visible && !searchInput.activeFocus; onActivated: picker.accept() }
     Shortcut { sequences: ["+", "="]; enabled: picker.visible && !searchInput.activeFocus; onActivated: map.zoomBy(1) }
     Shortcut { sequence: "-"; enabled: picker.visible && !searchInput.activeFocus; onActivated: map.zoomBy(-1) }
+    Shortcut { sequence: "B"; enabled: picker.visible && !searchInput.activeFocus; onActivated: backend.lightMapShown = !backend.lightMapShown }
 
     // Swallows the dashboard's clicks and hovers; a click outside the panel
     // cancels.
@@ -281,6 +282,17 @@ Rectangle {
                     TileLayer { map: map; level: map.level - 1; minSize: 360; visible: map.level > 0 }
                     TileLayer { map: map; level: map.level; minSize: 180 }
                     Rectangle { anchors.fill: parent; visible: !parent.shaders; color: Qt.rgba(0.04, 0.05, 0.07, 0.38) }
+                }
+
+                // The light pollution atlas over the map, in its zones'
+                // colours, clear where the sky is pristine.
+                TileLayer {
+                    map: map
+                    level: map.level
+                    minSize: 180
+                    provider: "lightpollution"
+                    opacity: 0.55
+                    visible: backend.lightMapShown && backend.lightMap === "ready"
                 }
 
                 MouseArea {
@@ -506,6 +518,134 @@ Rectangle {
                     }
                 }
 
+                // The light pollution layer's switch, and its key.
+                Column {
+                    x: 16
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 16
+                    spacing: 6
+
+                    Rectangle {
+                        id: lightKey
+                        visible: backend.lightMapShown && backend.lightMap === "ready"
+                        readonly property int swatch: 16
+                        width: keyColumn.implicitWidth + 20
+                        height: keyColumn.implicitHeight + 16
+                        radius: theme.radius
+                        color: Qt.rgba(0.043, 0.051, 0.071, 0.95)
+                        border.color: ui.line
+                        border.width: 1
+
+                        Column {
+                            id: keyColumn
+                            x: 10
+                            y: 8
+                            spacing: 4
+                            Row {
+                                Repeater {
+                                    model: backend.lightZones
+                                    // Zone 0 is left clear on the map, so its
+                                    // swatch is an outline.
+                                    Rectangle {
+                                        width: lightKey.swatch
+                                        height: 10
+                                        color: index === 0 ? "transparent" : modelData.color
+                                        opacity: index === 0 ? 1 : 0.85
+                                        border.color: index === 0 ? ui.muted : "transparent"
+                                        border.width: index === 0 ? 1 : 0
+                                    }
+                                }
+                            }
+                            // Each Bortle class under the zones it spans.
+                            Item {
+                                width: backend.lightZones.length * lightKey.swatch
+                                height: classLabel.implicitHeight
+                                Repeater {
+                                    model: {
+                                        const groups = []
+                                        backend.lightZones.forEach((z, i) => {
+                                            const last = groups[groups.length - 1]
+                                            if (last && last.bortle === z.bortle) last.count++
+                                            else groups.push({ bortle: z.bortle, first: i, count: 1 })
+                                        })
+                                        return groups
+                                    }
+                                    Text {
+                                        x: modelData.first * lightKey.swatch
+                                        width: modelData.count * lightKey.swatch
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: modelData.bortle
+                                        color: ui.muted
+                                        font.family: ui.mono
+                                        font.pixelSize: 10
+                                    }
+                                }
+                                Text { id: classLabel; visible: false; text: "0"; font.family: ui.mono; font.pixelSize: 10 }
+                            }
+                            Text {
+                                text: qsTr("Bortle").toUpperCase()
+                                color: ui.faint
+                                font.family: ui.sans
+                                font.pixelSize: 9
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 1.6
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: lightRow.implicitWidth + 24
+                        height: 34
+                        radius: theme.radius
+                        color: lightArea.containsMouse ? ui.line : Qt.rgba(0.043, 0.051, 0.071, 0.95)
+                        border.color: backend.lightMapShown ? theme.accent : ui.line
+                        border.width: 1
+                        Row {
+                            id: lightRow
+                            anchors.centerIn: parent
+                            spacing: 8
+                            // A switch.
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 26; height: 14; radius: 7
+                                color: backend.lightMapShown ? theme.accent : "transparent"
+                                border.color: backend.lightMapShown ? theme.accent : ui.muted
+                                border.width: 1
+                                Rectangle {
+                                    width: 8; height: 8; radius: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: backend.lightMapShown ? parent.width - width - 3 : 3
+                                    color: backend.lightMapShown ? theme.accentForeground : ui.muted
+                                    Behavior on x { NumberAnimation { duration: 120 } }
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: !backend.lightMapShown || backend.lightMap === "ready" ? qsTr("Light pollution")
+                                      : backend.lightMap === "failed" ? qsTr("Light pollution map unavailable")
+                                      : qsTr("Preparing the light pollution map…")
+                                color: backend.lightMapShown && backend.lightMap === "failed" ? ui.warn : ui.text
+                                font.family: ui.sans
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "B"
+                                color: ui.faint
+                                font.family: ui.mono
+                                font.pixelSize: 11
+                            }
+                        }
+                        MouseArea {
+                            id: lightArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.lightMapShown = !backend.lightMapShown
+                        }
+                    }
+                }
+
                 // The tiles' licence asks for this.
                 Rectangle {
                     anchors.right: parent.right
@@ -517,6 +657,7 @@ Rectangle {
                         id: credit
                         anchors.centerIn: parent
                         text: "© OpenStreetMap contributors"
+                              + (backend.lightMapShown && backend.lightMap === "ready" ? "   ·   Light pollution: D. Lorenz, 2025" : "")
                         color: ui.muted
                         font.family: ui.sans
                         font.pixelSize: 10
@@ -580,6 +721,7 @@ Rectangle {
         required property Item map // ids outside an inline component can't be seen from it
         property int level: 0
         property real minSize: 256 // smallest on-screen tile at this layer
+        property string provider: "" // an image provider's tiles instead of OpenStreetMap's
         anchors.fill: parent
         readonly property int n: Math.pow(2, Math.max(0, level))
         readonly property real size: tileLayer.map.worldPx / n
@@ -603,7 +745,10 @@ Rectangle {
                 width: Math.ceil(tileLayer.size) + 1
                 height: Math.ceil(tileLayer.size) + 1
                 visible: inside && status === Image.Ready
-                source: inside ? tileLayer.map.tileUrl(tileLayer.level, ((tx % tileLayer.n) + tileLayer.n) % tileLayer.n, ty) : ""
+                readonly property int wrappedX: ((tx % tileLayer.n) + tileLayer.n) % tileLayer.n
+                source: !inside || !tileLayer.visible ? ""
+                        : tileLayer.provider.length ? "image://" + tileLayer.provider + "/" + tileLayer.level + "/" + wrappedX + "/" + ty
+                        : tileLayer.map.tileUrl(tileLayer.level, wrappedX, ty)
                 asynchronous: true
                 smooth: true
                 mipmap: true
