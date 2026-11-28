@@ -230,3 +230,7 @@ placeholders.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The theme and translator code is adapted from
+[Omacut](https://github.com/omacom/omacut), copyright (c) David Heinemeier
+Hansson.
