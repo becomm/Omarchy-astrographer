@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: x86_64
@@ -25,8 +26,9 @@ jobs:
       VERSION: ${{ github.ref_name }}
       ARCH: ${{ matrix.arch }}
     steps:
+      # Containers refuse pacman's download sandbox (Landlock).
       - name: Dependencies
-        run: pacman -Syu --noconfirm --needed base-devel qt6-base qt6-declarative zlib
+        run: pacman -Syu --noconfirm --needed --disable-sandbox base-devel qt6-base qt6-declarative zlib
       - uses: actions/checkout@v7
       - name: Test
         run: ./bin/test
