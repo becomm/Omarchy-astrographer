@@ -1,11 +1,10 @@
 # Astrographer
 
 Plan tonight's astrophotography in one glance: will it be clear, where is the
-Moon, how dark is the site, and which deep-sky objects are worth the camera,
+Moon, how dark is the site, and which deep-sky objects are worth your time,
 from anywhere on Earth.
 
-A native app for [Omarchy](https://omarchy.org), built like Omarchy's own:
-C++ and Qt Quick, one small binary, the Omarchy theme, an Arch package.
+A native app for [Omarchy](https://omarchy.org), built with C++ and Qt Quick, one small binary, the Omarchy theme, and an Arch package.
 
 ![Tonight from the Pic du Midi observatory, France](docs/overview.png)
 
@@ -15,7 +14,7 @@ C++ and Qt Quick, one small binary, the Omarchy theme, an Arch package.
 
 - A 0–100 clear-sky score for the dark hours, with a verdict and the best
   three-hour window.
-- Hour by hour, with cloud split into high, mid and low layers. Thin high
+- Hour by hour, with cloud indicator split into high, mid and low layers. Thin high
   cloud costs far less than low cloud.
 - Coldest temperature, humidity, wind and dew risk.
 
@@ -27,9 +26,9 @@ C++ and Qt Quick, one small binary, the Omarchy theme, an Arch package.
 
 ### The twenty best targets
 
-The deep-sky objects most worth imaging tonight, numbered on the sky map.
+The deep-sky objects most worth imaging tonight, ranked on the sky map.
 Bigger, brighter and higher objects rank first. Nebulae and galaxies come
-before clusters, and moonlight nearby pulls an object down.
+before clusters, and moonlight nearby pulls an object's rank down.
 
 Hover a marker for its card: magnitude, size, position, when it peaks, hours
 above 30°, distance from the Moon, and a picture and summary from Wikipedia.
@@ -39,9 +38,6 @@ Click to open the article.
 
 ### A sky map you can zoom into
 
-The sky overhead fills the panel: the zenith in the middle, the horizon at the
-edge, north up and east to the left, as if lying on your back.
-
 - Scroll to zoom and drag to move. Fainter stars, names, an altitude grid and
   about 650 more nebulae, galaxies and clusters fade in as you zoom.
 - In daylight it shows the sky at dusk. ← and → step through the night.
@@ -50,12 +46,11 @@ edge, north up and east to the left, as if lying on your back.
 
 ### How dark the site is
 
-The Bortle class sits beside the place's name, with a dot in the colour of
-its light pollution zone. Hover it for the zone and the zenith brightness.
+The Bortle class sits beside your location in the title bar.
+Hover it for the zone and the zenith brightness.
 
 It comes from David Lorenz's 2025 World Atlas of artificial sky brightness,
-which estimates the sky straight up, from 75° N to 65° S. Use it to compare
-sites, not as a measurement of the whole sky.
+which estimates the sky straight up, from 75° N to 65° S.
 
 ### Any place on Earth
 
@@ -73,7 +68,7 @@ header says so ("Darwin time UTC+9:30"), so you can plan a trip from home.
 ### Fits any window
 
 Below about 1000 pixels wide, as in a tiled window, the sky map moves under
-the two panels and the page scrolls. On a narrow screen the panels stack.
+the two information panels and the page scrolls. On a narrow screen the panels stack.
 While the page scrolls, Ctrl + scroll zooms the map.
 
 ### In your language
