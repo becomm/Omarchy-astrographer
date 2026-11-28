@@ -10,6 +10,7 @@
 
 #include "astro.h"
 #include "catalog.h"
+#include "lightpollution.h"
 #include "planner.h"
 #include "skydata.h"
 #include "theme.h"
@@ -270,25 +271,115 @@ private slots:
         QVERIFY(translator.translate("Main", "Not a string in the app").isNull());
     }
 
-    // Every string the QML asks for has a French translation.
-    void frenchCoversEveryString()
+    // Every string the QML asks for has a translation in every catalog, and
+    // each keeps its placeholders.
+    void everyLanguageCoversEveryString()
     {
-        QFile catalog(QFINDTESTDATA("../src/i18n/fr.json"));
-        QVERIFY(catalog.open(QIODevice::ReadOnly));
-        const QJsonObject fr = QJsonDocument::fromJson(catalog.readAll()).object();
         const QRegularExpression call(QStringLiteral("qsTr\\(\"((?:[^\"\\\\]|\\\\.)*)\"\\)"));
-        QStringList missing;
+        QStringList keys;
         for (const auto &file : QDir(QFINDTESTDATA("../src")).entryInfoList({"*.qml"})) {
             QFile qml(file.absoluteFilePath());
             QVERIFY(qml.open(QIODevice::ReadOnly));
             auto it = call.globalMatch(QString::fromUtf8(qml.readAll()));
-            while (it.hasNext()) {
-                const QString key = it.next().captured(1).replace("\\\"", "\"");
-                if (!fr.contains(key)) missing << key;
-            }
+            while (it.hasNext()) keys << it.next().captured(1).replace("\\\"", "\"");
         }
-        missing.removeDuplicates();
-        QVERIFY2(missing.isEmpty(), qPrintable(missing.join(" | ")));
+        keys.removeDuplicates();
+        const QRegularExpression placeholder(QStringLiteral("%\\d"));
+        const auto placeholders = [&](const QString &text) {
+            QStringList found;
+            for (auto it = placeholder.globalMatch(text); it.hasNext();) found << it.next().captured();
+            found.sort();
+            return found;
+        };
+        const auto catalogs = QDir(QFINDTESTDATA("../src/i18n")).entryInfoList({"*.json"});
+        QVERIFY(catalogs.size() >= 30);
+        for (const auto &file : catalogs) {
+            QFile catalog(file.absoluteFilePath());
+            QVERIFY(catalog.open(QIODevice::ReadOnly));
+            const QJsonObject strings = QJsonDocument::fromJson(catalog.readAll()).object();
+            QStringList problems;
+            for (const auto &key : std::as_const(keys)) {
+                const QString value = strings.value(key).toString();
+                if (value.isEmpty()) problems << "missing: " + key;
+                else if (placeholders(value) != placeholders(key)) problems << "placeholders: " + key;
+            }
+            QVERIFY2(problems.isEmpty(), qPrintable(file.fileName() + ": " + problems.join(" | ")));
+        }
+    }
+
+    // Zone edges are the Bortle SQM edges, and every zone has its colour.
+    void lightPollutionZonesAndBortle()
+    {
+        const auto &z = LightPollution::zones();
+        QCOMPARE(z.size(), 15);
+        QCOMPARE(LightPollution::zoneOf(qRgb(0, 0, 0)), 0);
+        QCOMPARE(LightPollution::report(LightPollution::zoneOf(qRgb(31, 161, 42)))["zone"].toString(), QString("3b"));
+        QCOMPARE(LightPollution::report(LightPollution::zoneOf(qRgb(31, 161, 42)))["bortle"].toInt(), 4);
+        QCOMPARE(LightPollution::report(LightPollution::zoneOf(qRgb(255, 255, 255)))["bortle"].toInt(), 9);
+        QCOMPARE(LightPollution::zoneOf(qRgb(1, 2, 3)), -1);
+        QVERIFY(LightPollution::report(-1).isEmpty());
+        for (int i = 1; i < z.size(); ++i) {
+            QCOMPARE(z[i].darkest, z[i - 1].brightest);
+            QVERIFY(z[i].bortle >= z[i - 1].bortle);
+        }
+    }
+
+    void lightPollutionAtlasGeometry()
+    {
+        QCOMPARE(LightPollution::pixelAt(75, -180, 43200, 16800), QPoint(0, 0));
+        QCOMPARE(LightPollution::pixelAt(48.8566, 2.3522, 43200, 16800), QPoint(21882, 3137));
+        QCOMPARE(LightPollution::pixelAt(10, 180, 43200, 16800).x(), 0); // wraps to 180° W
+        QCOMPARE(LightPollution::pixelAt(76, 0, 43200, 16800), QPoint(-1, -1));
+        QCOMPARE(LightPollution::pixelAt(-66, 0, 43200, 16800), QPoint(-1, -1));
+    }
+
+    // A noisy palette picture written by Qt reads back pixel for pixel.
+    void lightPollutionReadsOneRow()
+    {
+        QImage image(720, 280, QImage::Format_Indexed8); // 2 pixels a degree
+        QVector<QRgb> colors;
+        for (const auto &z : LightPollution::zones()) colors << z.color;
+        image.setColorTable(colors);
+        quint32 seed = 7;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                seed = seed * 1664525u + 1013904223u;
+                image.setPixel(x, y, (y % 3 == 0) ? (x / 40) % 15 : (seed >> 24) % 15);
+            }
+        QTemporaryDir dir;
+        const QString path = dir.filePath("atlas.png");
+        QVERIFY(image.save(path, "PNG"));
+
+        const QList<QPair<double, double>> places{{48.85, 2.35}, {-23.3, 16.2}, {74.9, -179.9}, {-64.9, 179.9}, {0, 0}};
+        for (const auto &[lat, lon] : places) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QRgb color = 0;
+            QString error;
+            QVERIFY2(LightPollution::pixelColor(file, lat, lon, &color, &error), qPrintable(error));
+            const QPoint p = LightPollution::pixelAt(lat, lon, 720, 280);
+            QCOMPARE(color, image.pixel(p));
+        }
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QRgb color = 0;
+        QString error;
+        QVERIFY(!LightPollution::pixelColor(file, 80, 0, &color, &error));
+        QCOMPARE(error, QString("outside the atlas"));
+    }
+
+    // With the real atlas downloaded by the app: a city, a dark site.
+    void lightPollutionRealAtlas()
+    {
+        if (!QFileInfo::exists(LightPollution::atlasFile())) QSKIP("the atlas has not been downloaded");
+        const auto zoneAt = [](double lat, double lon) {
+            QFile file(LightPollution::atlasFile());
+            QRgb color = 0;
+            if (!file.open(QIODevice::ReadOnly) || !LightPollution::pixelColor(file, lat, lon, &color)) return QString();
+            return LightPollution::report(LightPollution::zoneOf(color)).value("zone").toString();
+        };
+        QCOMPARE(zoneAt(48.8566, 2.3522), QString("7b"));   // Paris
+        QCOMPARE(zoneAt(-23.34, 16.23), QString("0"));      // Gamsberg, Namibia
     }
 
 private:

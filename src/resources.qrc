@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="Card.qml">Card.qml</file>
+        <file alias="BortleChip.qml">BortleChip.qml</file>
         <file alias="Stat.qml">Stat.qml</file>
         <file alias="WeatherPanel.qml">WeatherPanel.qml</file>
         <file alias="MoonPanel.qml">MoonPanel.qml</file>
@@ -11,6 +12,38 @@
         <file alias="TargetCard.qml">TargetCard.qml</file>
         <file alias="LocationPicker.qml">LocationPicker.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
+        <file alias="i18n/bg.json">i18n/bg.json</file>
+        <file alias="i18n/ca.json">i18n/ca.json</file>
+        <file alias="i18n/cs.json">i18n/cs.json</file>
+        <file alias="i18n/da.json">i18n/da.json</file>
+        <file alias="i18n/de.json">i18n/de.json</file>
+        <file alias="i18n/el.json">i18n/el.json</file>
+        <file alias="i18n/es.json">i18n/es.json</file>
+        <file alias="i18n/et.json">i18n/et.json</file>
+        <file alias="i18n/fi.json">i18n/fi.json</file>
         <file alias="i18n/fr.json">i18n/fr.json</file>
+        <file alias="i18n/ga.json">i18n/ga.json</file>
+        <file alias="i18n/hr.json">i18n/hr.json</file>
+        <file alias="i18n/hu.json">i18n/hu.json</file>
+        <file alias="i18n/is.json">i18n/is.json</file>
+        <file alias="i18n/it.json">i18n/it.json</file>
+        <file alias="i18n/ja.json">i18n/ja.json</file>
+        <file alias="i18n/ko.json">i18n/ko.json</file>
+        <file alias="i18n/lt.json">i18n/lt.json</file>
+        <file alias="i18n/lv.json">i18n/lv.json</file>
+        <file alias="i18n/nl.json">i18n/nl.json</file>
+        <file alias="i18n/no.json">i18n/no.json</file>
+        <file alias="i18n/pl.json">i18n/pl.json</file>
+        <file alias="i18n/pt-BR.json">i18n/pt-BR.json</file>
+        <file alias="i18n/pt.json">i18n/pt.json</file>
+        <file alias="i18n/ro.json">i18n/ro.json</file>
+        <file alias="i18n/ru.json">i18n/ru.json</file>
+        <file alias="i18n/sk.json">i18n/sk.json</file>
+        <file alias="i18n/sl.json">i18n/sl.json</file>
+        <file alias="i18n/sr.json">i18n/sr.json</file>
+        <file alias="i18n/sv.json">i18n/sv.json</file>
+        <file alias="i18n/uk.json">i18n/uk.json</file>
+        <file alias="i18n/zh-CN.json">i18n/zh-CN.json</file>
+        <file alias="i18n/zh-TW.json">i18n/zh-TW.json</file>
     </qresource>
 </RCC>

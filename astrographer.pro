@@ -8,6 +8,7 @@ HEADERS += \
     src/astro.h \
     src/backend.h \
     src/catalog.h \
+    src/lightpollution.h \
     src/planner.h \
     src/skydata.h \
     src/theme.h \
@@ -18,9 +19,12 @@ SOURCES += \
     src/astro.cpp \
     src/backend.cpp \
     src/catalog.cpp \
+    src/lightpollution.cpp \
     src/planner.cpp \
     src/skydata.cpp \
     src/theme.cpp \
     src/translator.cpp
+
+LIBS += -lz
 
 RESOURCES += src/resources.qrc

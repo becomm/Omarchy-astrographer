@@ -1,0 +1,41 @@
+#!/bin/sh
+# Renders the README's pictures offscreen with live data. Each runs in a
+# throwaway home, so your own location, language and settings are untouched;
+# the catalogs, pictures, map tiles and light pollution atlas come from your
+# cache (start the app once first).
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/astrographer"
+STATE="$HOME/.local/state/omarchy/current"
+"$ROOT/bin/build" >/dev/null
+
+# shot FILE WIDTHxHEIGHT LANGUAGE "LAT LON NAME" ACTIONS [SETTLE_MS]
+shot() {
+    home="$(mktemp -d)"
+    mkdir -p "$home/.config/astrographer" "$home/.config/omarchy" "$home/.local/state/omarchy" \
+             "$home/.cache/astrographer/lightpollution"
+    echo "$4" > "$home/.config/astrographer/location"
+    echo "$3" > "$home/.config/omarchy/language"
+    for d in catalog images tiles; do [ -e "$CACHE/$d" ] && ln -s "$CACHE/$d" "$home/.cache/astrographer/$d"; done
+    [ -e "$CACHE/objects.json" ] && cp "$CACHE/objects.json" "$home/.cache/astrographer/"
+    [ -e "$CACHE/lightpollution/world2025.png" ] \
+        && ln -s "$CACHE/lightpollution/world2025.png" "$home/.cache/astrographer/lightpollution/"
+    [ -e "$STATE" ] && ln -s "$STATE" "$home/.local/state/omarchy/current"
+
+    env -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME="$home" \
+        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+        ASTROGRAPHER_SHOT="$ROOT/docs/$1" ASTROGRAPHER_SHOT_SIZE="$2" ASTROGRAPHER_SHOT_ACTIONS="$5" \
+        ASTROGRAPHER_SHOT_WAIT="${WAIT:-15000}" ASTROGRAPHER_SHOT_SETTLE="${6:-4000}" "$ROOT/build/astrographer"
+    rm -rf "$home"
+    echo "docs/$1"
+}
+
+shot overview.png 1600x1000 en "42.93639 0.14250 Pic du Midi de Bigorre, France" '{}' &
+shot card.png     1600x1000 en "45.97250 6.16250 Charvonnex, France" '{"hover": 1}' &
+shot zoom.png     1600x1000 en "45.76422 4.81665 Lyon, France" '{"zoom": [3.2, 0.05, -0.25]}' &
+wait
+shot location.jpg 1600x1000 en "45.76422 4.81665 Lyon, France" '{"search": "Machu Picchu", "pick": true}' 10000 &
+shot southern.png 1600x1000 en "-25.34440 131.03690 Uluru, Australia" '{}' &
+shot tiled.png    760x1380  fr "-13.16310 -72.54500 Machu Picchu, Pérou" '{"bortle": true}' &
+wait

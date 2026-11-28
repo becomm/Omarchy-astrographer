@@ -8,6 +8,8 @@
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickWindow>
+#include <QTimer>
 #include <QQuickStyle>
 #include <QStandardPaths>
 #include <QUrl>
@@ -76,6 +78,24 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    // For the README's pictures (bin/screenshots): wait for the forecast and
+    // the pictures, set the view up, save the window as a PNG and quit.
+    const QString shot = qEnvironmentVariable("ASTROGRAPHER_SHOT");
+    if (!shot.isEmpty()) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        const QStringList size = qEnvironmentVariable("ASTROGRAPHER_SHOT_SIZE", "1480x920").split('x');
+        window->resize(size.value(0).toInt(), size.value(1).toInt());
+        const int wait = qEnvironmentVariableIntegerValue("ASTROGRAPHER_SHOT_WAIT").value_or(12000);
+        QTimer::singleShot(wait, window, [window, shot] {
+            QMetaObject::invokeMethod(window, "shoot", Q_ARG(QVariant, qEnvironmentVariable("ASTROGRAPHER_SHOT_ACTIONS", "{}")));
+            const int settle = qEnvironmentVariableIntegerValue("ASTROGRAPHER_SHOT_SETTLE").value_or(4000);
+            QTimer::singleShot(settle, window, [window, shot] {
+                window->grabWindow().save(shot);
+                QCoreApplication::quit();
+            });
+        });
+    }
 
     return app.exec();
 }

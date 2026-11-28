@@ -22,6 +22,7 @@ Rectangle {
     property string lastQuery: ""
     property string searchError: ""
     property var results: []
+    property bool pickFirst: false
 
     visible: false
     color: Qt.rgba(0.02, 0.024, 0.035, 0.82)
@@ -71,6 +72,12 @@ Rectangle {
         else nameTimer.stop()
     }
 
+    function searchFor(query, pick) {
+        pickFirst = !!pick
+        if (!visible) open()
+        Qt.callLater(() => { searchInput.text = query; search() })
+    }
+
     function search() {
         const q = searchInput.text.trim()
         if (!q.length) return
@@ -104,6 +111,10 @@ Rectangle {
             if (query !== picker.lastQuery) return
             picker.searching = false
             picker.results = places
+            if (picker.pickFirst && places.length) {
+                picker.pickFirst = false
+                picker.pick(places[0])
+            }
             picker.searchError = error.length ? qsTr("Search failed: %1").arg(error)
                                 : places.length ? "" : qsTr("No place found")
         }
@@ -260,12 +271,16 @@ Rectangle {
 
                 // The level below stands in while the sharper tiles load.
                 // Toned down to sit in the dark dashboard.
+                // The tiles dimmed and greyed to sit in the dark window; with
+                // software rendering, which has no shaders, a plain veil.
                 Item {
                     anchors.fill: parent
-                    layer.enabled: true
+                    readonly property bool shaders: GraphicsInfo.api !== GraphicsInfo.Software
+                    layer.enabled: shaders
                     layer.effect: MultiEffect { brightness: -0.18; saturation: -0.45; contrast: -0.05 }
                     TileLayer { map: map; level: map.level - 1; minSize: 360; visible: map.level > 0 }
                     TileLayer { map: map; level: map.level; minSize: 180 }
+                    Rectangle { anchors.fill: parent; visible: !parent.shaders; color: Qt.rgba(0.04, 0.05, 0.07, 0.38) }
                 }
 
                 MouseArea {

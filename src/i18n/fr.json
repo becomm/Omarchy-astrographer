@@ -95,8 +95,15 @@
   "Zoom the sky map": "Zoomer la carte du ciel",
   "Whole sky again": "Revenir au ciel entier",
   "zenith at the centre": "zénith au centre",
-  "Top 10 targets · %1 above the horizon · hover for details": "Top 10 des cibles · %1 au-dessus de l'horizon · survoler pour les détails",
+  "Top %1 targets · %2 above the horizon · hover for details": "Top %1 des cibles · %2 au-dessus de l'horizon · survoler pour les détails",
   "×%1 · whole sky": "×%1 · ciel entier",
   "Scroll to zoom · drag to move · C lines · L labels": "Molette pour zoomer · glisser pour déplacer · C lignes · L noms",
-  "%1 time": "heure de %1"
+  "%1 time": "heure de %1",
+  "Bortle": "Bortle",
+  "Bortle %1 · light pollution zone %2": "Bortle %1 · zone de pollution lumineuse %2",
+  "Reading the light pollution atlas…": "Lecture de l'atlas de pollution lumineuse…",
+  "Outside the light pollution atlas (75° N to 65° S)": "Hors de l'atlas de pollution lumineuse (75° N à 65° S)",
+  "Zenith %1 – %2 mag/arcsec²": "Zénith %1 – %2 mag/arcsec²",
+  "Zenith brighter than %1 mag/arcsec²": "Zénith plus lumineux que %1 mag/arcsec²",
+  "Estimated from the artificial sky brightness straight up, not observed across the whole sky. World Atlas 2025, David Lorenz, from VIIRS data.": "Estimé d'après la luminosité artificielle du ciel au zénith, et non observé sur tout le ciel. World Atlas 2025, David Lorenz, d'après les données VIIRS."
 }

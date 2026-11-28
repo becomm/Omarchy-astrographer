@@ -43,7 +43,7 @@ QVariantMap weatherReport(const QVector<Hour> &hours, const Night &night);
 
 // The best of the sky's objects for this observer tonight. An object lying
 // inside a better-ranked one (M43 in M42) doesn't take a second place.
-QVariantList rankTargets(const Astro::Observer &observer, const Night &night, int count = 10,
+QVariantList rankTargets(const Astro::Observer &observer, const Night &night, int count = 20,
                          const SkyData::Sky &sky = SkyData::builtin());
 
 // The sky above the observer: stars, figures, targets and the rest of the

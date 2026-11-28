@@ -29,6 +29,11 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap objectInfo READ objectInfo NOTIFY objectInfoChanged)
     // The place's IANA time zone ("America/Santiago"), or empty until known.
     Q_PROPERTY(QString timeZone READ timeZone NOTIFY timeZoneChanged)
+    // How light-polluted the place's sky is, from the light pollution atlas:
+    // {zone, bortle, darkest, brightest, color}; {pending: true} while the
+    // atlas downloads or is read, {missing: true} outside it, empty when
+    // unknown.
+    Q_PROPERTY(QVariantMap skyBrightness READ skyBrightness NOTIFY skyBrightnessChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -45,6 +50,7 @@ public:
     double updatedAt() const { return m_updatedAt; }
     QVariantMap objectInfo() const { return m_objectInfo; }
     QString timeZone() const { return m_timeZone; }
+    QVariantMap skyBrightness() const { return m_skyBrightness; }
 
     // Seconds east of UTC at the place, at that moment (milliseconds since
     // the epoch); this computer's own offset while the place's is unknown.
@@ -77,6 +83,7 @@ signals:
     void busyChanged();
     void objectInfoChanged();
     void timeZoneChanged();
+    void skyBrightnessChanged();
     void placeFound(double lat, double lon, const QString &name);
     void placesFound(const QString &query, const QVariantList &places, const QString &error);
 
@@ -90,6 +97,9 @@ private:
     void loadCatalog();
     void fetchCatalog();
     void fetchWeather();
+    void lookupSkyBrightness();
+    void fetchAtlas();
+    void setSkyBrightness(const QVariantMap &value);
     void recompute();
     void begin();
     void end();
@@ -97,7 +107,8 @@ private:
     QNetworkAccessManager m_network;
     QTimer m_tick, m_weatherTimer;
 
-    QVariantMap m_location, m_night, m_moon, m_sky, m_weather, m_objectInfo;
+    QVariantMap m_location, m_night, m_moon, m_sky, m_weather, m_objectInfo, m_skyBrightness;
+    bool m_atlasPending = false;
     QSet<QString> m_infoPending, m_imagePending;
     QHash<QString, qint64> m_imageRetryAt; // seconds since the epoch
     SkyData::Sky m_catalog;

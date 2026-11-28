@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "lightpollution.h"
 
 #include <algorithm>
 #include <memory>
@@ -11,9 +12,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QTimeZone>
 #include <QUrlQuery>
 
@@ -117,6 +120,7 @@ Backend::Backend(QObject *parent) : QObject(parent) {
 
     loadCatalog();
     fetchCatalog();
+    lookupSkyBrightness();
 
     m_tick.start();
     m_weatherTimer.start();
@@ -178,6 +182,7 @@ void Backend::setLocation(double lat, double lon, const QString &name) {
     m_skyOffset = 0;
     recompute();
     fetchWeather();
+    lookupSkyBrightness();
 }
 
 // The place's own time zone, so every time shown is the clock there. It comes
@@ -338,7 +343,7 @@ void Backend::recompute() {
     const Planner::Night n = Planner::night(now, o);
     m_night = Planner::nightReport(n);
     m_moon = Planner::moonReport(now, o, n);
-    m_targets = Planner::rankTargets(o, n, 10, m_catalog);
+    m_targets = Planner::rankTargets(o, n, 20, m_catalog);
     // In daylight the sky overhead is no use for planning, so the map opens on
     // tonight's first dark sky; at night it follows the clock.
     const bool dark = !n.valid() || (now >= n.dusk && now <= n.dawn);
@@ -367,12 +372,18 @@ void Backend::fetchObjectInfo() {
         const QString id = m["id"].toString();
         if (m_objectInfo.contains(id) || m_infoPending.contains(id)) continue;
         const QStringList candidates = wikiTitles(id, m["name"].toString());
-        if (candidates.isEmpty() || titles.size() + candidates.size() > 20) continue;
+        if (candidates.isEmpty()) continue;
+        // The API takes 20 titles a query: the rest go in another.
+        if (titles.size() + candidates.size() > 20) break;
         wanted << Wanted{id, candidates};
         titles << candidates;
         m_infoPending.insert(id);
     }
     if (wanted.isEmpty()) return;
+    const bool more = std::any_of(m_targets.cbegin(), m_targets.cend(), [this](const QVariant &t) {
+        const QString id = t.toMap()["id"].toString();
+        return !m_objectInfo.contains(id) && !m_infoPending.contains(id);
+    });
 
     QUrl url("https://en.wikipedia.org/w/api.php");
     QUrlQuery q;
@@ -385,7 +396,7 @@ void Backend::fetchObjectInfo() {
     url.setQuery(q);
 
     QNetworkReply *reply = m_network.get(request(url));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, wanted] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, wanted, more] {
         reply->deleteLater();
         for (const auto &w : wanted) m_infoPending.remove(w.id);
         const QJsonObject query = QJsonDocument::fromJson(reply->readAll()).object().value("query").toObject();
@@ -419,6 +430,7 @@ void Backend::fetchObjectInfo() {
         }
         emit objectInfoChanged();
         fetchImages();
+        if (more) fetchObjectInfo();
 
         QDir().mkpath(QFileInfo(objectInfoPath()).absolutePath());
         QSaveFile cache(objectInfoPath());
@@ -512,4 +524,88 @@ void Backend::fetchCatalog() {
             if (m_catalog.full || wasFull) recompute();
         });
     }
+}
+
+namespace {
+
+// The last place's light pollution zone, so the header has it at once.
+QString skyBrightnessPath() { return cacheDir("lightpollution/place.json"); }
+
+} // namespace
+
+void Backend::setSkyBrightness(const QVariantMap &value) {
+    if (value == m_skyBrightness) return;
+    m_skyBrightness = value;
+    emit skyBrightnessChanged();
+}
+
+// The zone under the place, read from the atlas on a worker thread: finding
+// the row takes a second or so. The answer is kept for the next start.
+void Backend::lookupSkyBrightness() {
+    if (m_location.isEmpty()) return setSkyBrightness({});
+    const double lat = m_location.value("lat").toDouble(), lon = m_location.value("lon").toDouble();
+
+    QFile saved(skyBrightnessPath());
+    if (saved.open(QIODevice::ReadOnly)) {
+        const QJsonObject o = QJsonDocument::fromJson(saved.readAll()).object();
+        if (o.value("lat").toDouble() == lat && o.value("lon").toDouble() == lon && o.contains("zone")) {
+            const int zone = o.value("zone").toInt(-1);
+            return setSkyBrightness(zone < 0 ? QVariantMap{{"missing", true}} : LightPollution::report(zone));
+        }
+    }
+
+    setSkyBrightness({{"pending", true}});
+    if (!QFileInfo::exists(LightPollution::atlasFile())) return fetchAtlas();
+
+    QPointer<Backend> self(this);
+    QThreadPool::globalInstance()->start([self, lat, lon] {
+        QFile atlas(LightPollution::atlasFile());
+        QRgb color = 0;
+        QString error;
+        const bool read = atlas.open(QIODevice::ReadOnly) && LightPollution::pixelColor(atlas, lat, lon, &color, &error);
+        const int zone = read ? LightPollution::zoneOf(color) : -1;
+        const bool outside = !read && error == QLatin1String("outside the atlas");
+        if (!self) return;
+        QMetaObject::invokeMethod(self.data(), [self, lat, lon, zone, outside] {
+            if (!self) return;
+            Backend *b = self.data();
+            if (b->m_location.value("lat").toDouble() != lat || b->m_location.value("lon").toDouble() != lon) return;
+            if (zone < 0 && !outside) {
+                // An unreadable atlas is downloaded again next time.
+                QFile::remove(LightPollution::atlasFile());
+                return b->setSkyBrightness({});
+            }
+            b->setSkyBrightness(zone < 0 ? QVariantMap{{"missing", true}} : LightPollution::report(zone));
+            QDir().mkpath(QFileInfo(skyBrightnessPath()).absolutePath());
+            QSaveFile out(skyBrightnessPath());
+            if (out.open(QIODevice::WriteOnly)) {
+                out.write(QJsonDocument(QJsonObject{{"lat", lat}, {"lon", lon}, {"zone", zone}}).toJson());
+                out.commit();
+            }
+        }, Qt::QueuedConnection);
+    });
+}
+
+// The atlas is 13 MB and changes once a year: downloaded the first time a
+// place needs it, then kept.
+void Backend::fetchAtlas() {
+    if (m_atlasPending) return;
+    m_atlasPending = true;
+    begin();
+    QNetworkRequest r = request(QUrl(LightPollution::atlasUrl()));
+    r.setTransferTimeout(120000);
+    QNetworkReply *reply = m_network.get(r);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        end();
+        m_atlasPending = false;
+        const QByteArray data = reply->readAll();
+        if (reply->error() != QNetworkReply::NoError || !data.startsWith("\x89PNG")) return setSkyBrightness({});
+        QDir().mkpath(QFileInfo(LightPollution::atlasFile()).absolutePath());
+        QSaveFile out(LightPollution::atlasFile());
+        if (!out.open(QIODevice::WriteOnly)) return setSkyBrightness({});
+        out.write(data);
+        if (!out.commit()) return setSkyBrightness({});
+        lookupSkyBrightness();
+    });
 }

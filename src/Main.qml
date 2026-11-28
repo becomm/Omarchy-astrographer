@@ -7,8 +7,8 @@ ApplicationWindow {
     id: win
     width: 1480
     height: 920
-    minimumWidth: 1180
-    minimumHeight: 760
+    minimumWidth: 360
+    minimumHeight: 420
     visible: true
     title: "Astrographer"
     color: ui.background
@@ -18,9 +18,26 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+    property bool showBortle: false // the Bortle card held open, for screenshots
+    // Below this the sky map moves under the two panels and the page scrolls:
+    // a tiled window, a small screen.
+    readonly property bool narrow: width < 1000
+    // Narrower still, the two panels stack.
+    readonly property bool single: width < 640
     property date now: new Date()
 
     Timer { interval: 1000; running: true; repeat: true; onTriggered: win.now = new Date() }
+
+    // Sets the view up for a screenshot (see main.cpp): a JSON object of
+    // {search, pick, zoom: [zoom, x, y], hover: rank, bortle, help}.
+    function shoot(json) {
+        const a = JSON.parse(json)
+        if (a.search) picker.searchFor(a.search, a.pick)
+        if (a.zoom) sky.setView(a.zoom[0], a.zoom[1], a.zoom[2])
+        if (a.hover) sky.hoverRank(a.hover)
+        if (a.bortle) win.showBortle = true
+        if (a.help) win.helpVisible = true
+    }
 
     // No place yet: nothing can be worked out, so ask for one first.
     Component.onCompleted: if (backend.location.lat === undefined) picker.open()
@@ -63,7 +80,15 @@ ApplicationWindow {
         }
         function time(ms) { return ms ? locale().toString(siteDate(ms), "HH:mm") : "—" }
         function hour(ms) { return locale().toString(siteDate(ms), "HH") }
-        function day(ms) { return ms ? locale().toString(siteDate(ms), "d MMM") : "—" }
+        function day(ms) { return ms ? locale().toString(siteDate(ms), dateFormat(false)) : "—" }
+        // Day and month in the language's own order: "9 Dec", "12月9日".
+        function dateFormat(long) {
+            const code = translator.language
+            if (code === "ja" || code.startsWith("zh")) return long ? "M月d日 dddd" : "M月d日"
+            if (code === "ko") return long ? "M월 d일 dddd" : "M월 d일"
+            if (code === "hu") return long ? "MMMM d., dddd" : "MMM d."
+            return long ? "dddd d MMMM" : "d MMM"
+        }
         // "Santiago time" when the place keeps another clock than this computer.
         function zoneName() {
             backend.timeZone
@@ -134,26 +159,15 @@ ApplicationWindow {
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
 
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 24
-            spacing: 18
-
-            // Header: wordmark, place, and the time.
+        // The place, its Bortle class and the button to change it: beside the
+        // wordmark when there is room, on a line of their own when not.
+        Component {
+            id: placeBar
             RowLayout {
-                Layout.fillWidth: true
-                spacing: 20
-
-                Text {
-                    text: "ASTROGRAPHER"
-                    color: ui.text
-                    font.family: ui.sans
-                    font.pixelSize: 15
-                    font.weight: Font.Light
-                    font.letterSpacing: 7
-                }
-                Rectangle { width: 1; height: 16; color: ui.line }
+                spacing: 14
                 Row {
+                    Layout.fillWidth: win.narrow
+                    Layout.minimumWidth: 60
                     spacing: 10
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
@@ -170,6 +184,8 @@ ApplicationWindow {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
+                        width: win.narrow ? Math.min(implicitWidth, parent.width - 16) : implicitWidth
+                        elide: Text.ElideRight
                         text: backend.location.lat === undefined ? qsTr("No location set")
                               : (backend.location.name ? backend.location.name + "   " : "")
                                 + ui.latitude(backend.location.lat) + "  " + ui.longitude(backend.location.lon)
@@ -178,6 +194,7 @@ ApplicationWindow {
                         font.pixelSize: 12
                     }
                 }
+                BortleChip { id: bortle }
                 // Opens the world map to pick the place on.
                 Rectangle {
                     implicitWidth: setLabel.implicitWidth + 24
@@ -204,58 +221,135 @@ ApplicationWindow {
                         onClicked: picker.open()
                     }
                 }
-                Item { Layout.fillWidth: true }
-                // Another clock than this computer's: say whose.
-                Text {
-                    visible: text.length > 0
-                    text: { win.now; return ui.zoneName() }
-                    color: theme.accent
-                    font.family: ui.sans
-                    font.pixelSize: 11
-                }
-                Text {
-                    text: ui.locale().toString(ui.siteDate(win.now.getTime()), "dddd d MMMM")
-                    color: ui.muted
-                    font.family: ui.sans
-                    font.pixelSize: 12
-                }
-                Text {
-                    text: ui.locale().toString(ui.siteDate(win.now.getTime()), "HH:mm")
-                    color: ui.text
-                    font.family: ui.mono
-                    font.pixelSize: 15
-                }
             }
+        }
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 16
+        // The page scrolls when the window is too small for it.
+        Flickable {
+            id: page
+            anchors.fill: parent
+            readonly property real margin: win.narrow ? 16 : 24
+            contentWidth: width
+            contentHeight: body.height + 2 * margin
+            interactive: contentHeight > height + 1
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            ScrollBar.vertical: ScrollBar { policy: page.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
+            ColumnLayout {
+                id: body
+                x: page.margin
+                y: page.margin
+                width: page.width - 2 * page.margin
+                height: win.narrow ? implicitHeight : Math.max(page.height - 2 * page.margin, implicitHeight)
+                spacing: win.narrow ? 14 : 18
+
+                // Header: wordmark, place, and the time.
                 ColumnLayout {
-                    Layout.preferredWidth: 370
-                    Layout.maximumWidth: 370
-                    Layout.fillHeight: true
-                    spacing: 16
-                    WeatherPanel { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 5 }
-                    MoonPanel { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 5 }
-                }
-
-                SkyMap {
-                    id: sky
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
-                }
-            }
+                    z: 2 // the Bortle card opens over the panels
+                    spacing: 12
 
-            Text {
-                Layout.fillWidth: true
-                text: qsTr("Space refresh   ·   ? shortcuts   ·   Q quit")
-                color: ui.faint
-                font.family: ui.sans
-                font.pixelSize: 10
-                font.letterSpacing: 0.5
-                horizontalAlignment: Text.AlignRight
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 20
+
+                        Text {
+                            text: "ASTROGRAPHER"
+                            color: ui.text
+                            font.family: ui.sans
+                            font.pixelSize: win.single ? 13 : 15
+                            font.weight: Font.Light
+                            font.letterSpacing: win.single ? 4 : 7
+                        }
+                        Rectangle { visible: !win.narrow; width: 1; height: 16; color: ui.line }
+                        Loader { active: !win.narrow; visible: active; sourceComponent: placeBar }
+                        Item { Layout.fillWidth: true }
+                        // Another clock than this computer's: say whose.
+                        Text {
+                            visible: text.length > 0 && !win.single
+                            text: { win.now; return ui.zoneName() }
+                            color: theme.accent
+                            font.family: ui.sans
+                            font.pixelSize: 11
+                        }
+                        Text {
+                            visible: body.width >= 560
+                            text: ui.locale().toString(ui.siteDate(win.now.getTime()), ui.dateFormat(true))
+                            color: ui.muted
+                            font.family: ui.sans
+                            font.pixelSize: 12
+                        }
+                        Text {
+                            text: ui.locale().toString(ui.siteDate(win.now.getTime()), "HH:mm")
+                            color: ui.text
+                            font.family: ui.mono
+                            font.pixelSize: 15
+                        }
+                    }
+                    Loader {
+                        Layout.fillWidth: true
+                        active: win.narrow
+                        visible: active
+                        sourceComponent: placeBar
+                    }
+                }
+
+                // Wide: the two panels in a column beside the sky map. Narrow:
+                // the panels side by side, or stacked, and the map below.
+                GridLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: !win.narrow
+                    columns: win.single ? 1 : 2
+                    rowSpacing: 16
+                    columnSpacing: 16
+
+                    WeatherPanel {
+                        Layout.row: 0
+                        Layout.column: 0
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: win.narrow ? 1 : 370
+                        Layout.maximumWidth: win.narrow ? Infinity : 370
+                        Layout.minimumHeight: 380
+                        Layout.preferredHeight: win.narrow ? 400 : 5
+                    }
+                    MoonPanel {
+                        Layout.row: win.narrow && !win.single ? 0 : 1
+                        Layout.column: win.narrow && !win.single ? 1 : 0
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: win.narrow ? 1 : 370
+                        Layout.maximumWidth: win.narrow ? Infinity : 370
+                        Layout.minimumHeight: 400
+                        Layout.preferredHeight: win.narrow ? 400 : 5
+                    }
+                    SkyMap {
+                        id: sky
+                        Layout.row: win.narrow ? (win.single ? 2 : 1) : 0
+                        Layout.column: win.narrow ? 0 : 1
+                        Layout.rowSpan: win.narrow ? 1 : 2
+                        Layout.columnSpan: win.narrow && !win.single ? 2 : 1
+                        Layout.fillWidth: true
+                        Layout.fillHeight: !win.narrow
+                        Layout.minimumHeight: 360
+                        // Narrow: the disc as wide as the page, with room under it
+                        // for the legends.
+                        Layout.preferredHeight: win.narrow ? Math.max(360, body.width + 90) : -1
+                        wheelScrollsPage: page.interactive
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Space refresh   ·   ? shortcuts   ·   Q quit")
+                    color: ui.faint
+                    font.family: ui.sans
+                    font.pixelSize: 10
+                    font.letterSpacing: 0.5
+                    horizontalAlignment: Text.AlignRight
+                    elide: Text.ElideLeft
+                }
             }
         }
 

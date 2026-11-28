@@ -12,11 +12,15 @@ Card {
     property bool ready: sky && sky.stars !== undefined
     property bool showLines: true
     property bool showLabels: true
+    // Inside a page that scrolls, the wheel scrolls it and Ctrl + wheel zooms.
+    property bool wheelScrollsPage: false
     note: ready ? (sky.live ? qsTr("Now") : qsTr("Tonight at %1").arg(ui.time(sky.time))) + "  ·  "
                   + qsTr("zenith at the centre") + "  ·  " + qsTr("LST %1").arg(ui.hours(sky.siderealTime)) : ""
     noteColor: ready && !sky.live ? theme.accent : ui.muted
 
     function resetView() { stage.hovered = null; stage.zoom = 1; stage.vx = 0; stage.vy = 0 }
+    function setView(zoom, x, y) { stage.hovered = null; stage.zoom = zoom; stage.vx = x; stage.vy = y; stage.clampView() }
+    function hoverRank(rank) { stage.hovered = sky.targets.find(t => t.rank === rank && t.up) || null }
     function zoomBy(factor) { stage.hovered = null; stage.zoomAt(stage.width / 2, stage.height / 2, stage.zoom * factor) }
 
     Item {
@@ -341,6 +345,7 @@ Card {
             id: pointer
             anchors.fill: parent
             hoverEnabled: true
+            preventStealing: true // a drag moves the sky, not the page
             property point last
             property point pressAt
             property bool dragged: false
@@ -375,6 +380,10 @@ Card {
             }
             onDoubleClicked: mouse => { if (!stage.hovered) stage.zoomAt(mouse.x, mouse.y, stage.zoom * 2) }
             onWheel: wheel => {
+                if (panel.wheelScrollsPage && !(wheel.modifiers & Qt.ControlModifier)) {
+                    wheel.accepted = false
+                    return
+                }
                 const steps = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y / 120 : wheel.pixelDelta.y / 60
                 stage.hovered = null
                 stage.zoomAt(wheel.x, wheel.y, stage.zoom * Math.pow(1.25, steps))
@@ -420,6 +429,7 @@ Card {
 
     // Legend, bottom left.
     Column {
+        id: legend
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         spacing: 5
@@ -429,8 +439,8 @@ Card {
                 { swatch: "horizon", label: qsTr("Horizon") },
                 { swatch: "moon", label: qsTr("Moon") },
                 { swatch: "target", label: panel.ready
-                    ? qsTr("Top 10 targets · %1 above the horizon · hover for details")
-                          .arg(panel.sky.targets.filter(t => t.up).length)
+                    ? qsTr("Top %1 targets · %2 above the horizon · hover for details")
+                          .arg(panel.sky.targets.length).arg(panel.sky.targets.filter(t => t.up).length)
                     : "" }
             ]
             Row {
@@ -448,8 +458,11 @@ Card {
         }
     }
 
-    // Zoom controls and the catalog, bottom right.
+    // Zoom controls and the catalog, bottom right; in a narrow card only
+    // the buttons, so nothing runs into the legend.
     Column {
+        id: info
+        readonly property bool roomy: legend.implicitWidth + 24 + Math.max(catalogNote.implicitWidth, hint.implicitWidth) <= parent.width
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         visible: panel.ready
@@ -498,6 +511,8 @@ Card {
             }
         }
         Text {
+            id: catalogNote
+            visible: info.roomy
             anchors.right: parent.right
             text: !panel.ready ? ""
                   : panel.sky.fullCatalog ? qsTr("Whole sky · %1 deep-sky objects (OpenNGC)").arg(panel.sky.catalogSize)
@@ -507,6 +522,8 @@ Card {
             font.pixelSize: 10
         }
         Text {
+            id: hint
+            visible: info.roomy && !panel.wheelScrollsPage
             anchors.right: parent.right
             text: qsTr("Scroll to zoom · drag to move · C lines · L labels")
             color: ui.faint
