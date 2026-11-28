@@ -1,97 +1,120 @@
 # Astrographer
 
-Tonight's sky at a glance, for planning an astrophotography session: will it
-be clear, where is the Moon, what's overhead, and which deep-sky objects are
-most worth the camera tonight, from wherever you observe.
+Plan tonight's astrophotography in one glance: will it be clear, where is the
+Moon, how dark is the site, and which deep-sky objects are worth the camera,
+from anywhere on Earth.
 
-A native desktop app for [Omarchy](https://omarchy.org), built the way
-Omarchy's own apps are: C++ and Qt Quick, one small binary, following the
-Omarchy theme, installed as an Arch package.
+A native app for [Omarchy](https://omarchy.org), built like Omarchy's own:
+C++ and Qt Quick, one small binary, the Omarchy theme, an Arch package.
 
-![Tonight's dashboard at Pic du Midi](docs/overview.png)
+![Tonight from the Pic du Midi observatory, France](docs/overview.png)
 
 ## Features
 
 ### Tonight's weather, scored for imaging
 
-A 0–100 clear-sky index for the dark hours, its verdict and the best
-three-hour window, hour by hour. Cloud is split into low, mid and high layers,
-since thin high cloud costs far less than low cloud. It also shows the coldest
-temperature, humidity, wind and dew risk.
+- A 0–100 clear-sky score for the dark hours, with a verdict and the best
+  three-hour window.
+- Hour by hour, with cloud split into high, mid and low layers. Thin high
+  cloud costs far less than low cloud.
+- Coldest temperature, humidity, wind and dew risk.
 
 ### The Moon
 
-The phase drawn as it looks, the illuminated percentage and age, and the
-rise, culmination and set times for tonight's pass. An arc draws that pass
-across the sky. Also lists the next new and full moons, apogee and perigee.
+- The phase as it looks, how much is lit and its age.
+- Rise, culmination and set, with tonight's arc across the sky.
+- The next new and full moons, apogee and perigee.
 
-### The best targets tonight, with a card for each
+### The twenty best targets
 
-The ten deep-sky objects most worth imaging tonight from where you are,
-numbered on the sky map. Bigger and brighter objects rank higher, nebulae and
-galaxies rank above clusters, objects that stay high for hours rank above ones
-that skim the horizon, and moonlight near an object pulls it down. Hover a
-marker for its card: magnitude, size, where it is now, when it's highest, how
-long it stays above 30°, its distance from the Moon, and a picture and the
-opening lines from Wikipedia. Click the marker to open the article.
+The deep-sky objects most worth imaging tonight, numbered on the sky map.
+Bigger, brighter and higher objects rank first. Nebulae and galaxies come
+before clusters, and moonlight nearby pulls an object down.
 
-![Hovering a target shows its card](docs/card.png)
+Hover a marker for its card: magnitude, size, position, when it peaks, hours
+above 30°, distance from the Moon, and a picture and summary from Wikipedia.
+Click to open the article.
+
+![A target's card, from Charvonnex in the French Alps](docs/card.png)
 
 ### A sky map you can zoom into
 
-The sky above you fills the panel: the point overhead in the middle and the
-horizon at the edge of the disc, north up and east to the left, as seen lying
-on your back with your head to the north. The whole-sky view stays quiet:
-bright stars, faint constellation lines, the Moon and the ten targets.
+The sky overhead fills the panel: the zenith in the middle, the horizon at the
+edge, north up and east to the left, as if lying on your back.
 
-Scroll to zoom and drag to move. As you zoom in, fainter stars (to magnitude
-5), star and constellation names, an altitude grid, and then the rest of the
-catalog (about 650 nebulae, galaxies and clusters, with their NGC, IC or
-Messier numbers) fade in. In daylight the map shows the sky as it will look at
-dusk; ← and → step it through the night.
+- Scroll to zoom and drag to move. Fainter stars, names, an altitude grid and
+  about 650 more nebulae, galaxies and clusters fade in as you zoom.
+- In daylight it shows the sky at dusk. ← and → step through the night.
 
-![Zoomed in on Cassiopeia, Cepheus and Cygnus](docs/zoom.png)
+![Zoomed in over Lyon: Ursa Major, Cassiopeia and Perseus](docs/zoom.png)
+
+### How dark the site is
+
+The Bortle class sits beside the place's name, with a dot in the colour of
+its light pollution zone. Hover it for the zone and the zenith brightness.
+
+It comes from David Lorenz's 2025 World Atlas of artificial sky brightness,
+which estimates the sky straight up, from 75° N to 65° S. Use it to compare
+sites, not as a measurement of the whole sky.
 
 ### Any place on Earth
 
-**Set location** opens a world map. Search for a town or a site, or zoom in
-and click where you observe from, then **Use this location**. Everything is
-worked out again for that place, south of the equator as much as north, and
-all times are shown on that place's clock. When the place keeps a different
-time from your computer, the header says so ("Windhoek time UTC+2"), so you
-can plan a trip to a dark site from home.
+**Set location** opens a world map: search for a site, or click where you
+observe, then **Use this location**.
 
-![Picking a site on the map](docs/location.jpg)
+Everything is worked out again for that place, south of the equator too, and
+times follow its clock. When it keeps a different time from your computer the
+header says so ("Darwin time UTC+9:30"), so you can plan a trip from home.
 
-![The southern sky from Gamsberg, Namibia, on Windhoek time](docs/southern.png)
+![Finding Machu Picchu on the map](docs/location.jpg)
+
+![The southern sky from Uluru, Australia, on Darwin time](docs/southern.png)
+
+### Fits any window
+
+Below about 1000 pixels wide, as in a tiled window, the sky map moves under
+the two panels and the page scrolls. On a narrow screen the panels stack.
+While the page scrolls, Ctrl + scroll zooms the map.
+
+### In your language
+
+Follows Omarchy's language setting (Setup › Language), live: English,
+French, German, Spanish, Italian, Portuguese (Portugal and Brazil), Dutch,
+Catalan, Irish, Danish, Swedish, Norwegian, Finnish, Icelandic, Estonian,
+Latvian, Lithuanian, Polish, Czech, Slovak, Slovenian, Croatian, Serbian,
+Bulgarian, Romanian, Hungarian, Greek, Russian, Ukrainian, Chinese
+(Simplified and Traditional), Japanese and Korean. Dates and numbers follow
+the language too.
+
+<img src="docs/tiled.png" alt="A tiled window in French, at Machu Picchu, with the Bortle card open" width="380">
 
 ## Compatible systems
 
 | System | Status |
 |---|---|
-| **Omarchy** (Arch Linux + Hyprland) | Made for it and tested on it. Follows the theme's accent colour and window rounding live, and Omarchy's language setting (English and French). |
+| **Omarchy** (Arch Linux + Hyprland) | Made for it and tested on it, tiled or floating. Follows the theme's accent colour, window rounding and language live. |
 | Other Arch-based distributions | Works. Installs the same way. Without Omarchy's theme it uses its default yellow accent. |
 | Other Linux distributions | Should build and run with Qt 6.5 or newer (developed with Qt 6.12, tested on Wayland). The install script uses Arch's `makepkg`, so run the built binary directly or package it yourself. |
 | macOS, Windows | Not supported. |
 
-It looks best with the fonts Omarchy ships, Adwaita Sans and JetBrainsMono
-Nerd Font (`adwaita-fonts` and `ttf-jetbrains-mono-nerd` on Arch); other
-systems fall back to their default fonts.
+It looks best with Omarchy's fonts, Adwaita Sans and JetBrainsMono Nerd Font
+(`adwaita-fonts`, `ttf-jetbrains-mono-nerd`). Chinese, Japanese and Korean
+need a CJK font such as `noto-fonts-cjk`.
 
 ## Install
 
 On Omarchy or another Arch-based system:
 
 ```sh
-sudo pacman -S --needed git base-devel qt6-base qt6-declarative qt6-wayland
+sudo pacman -S --needed git base-devel qt6-base qt6-declarative qt6-wayland zlib
 git clone https://github.com/becomm/Omarchy-astrographer.git ~/Work/astrographer
 cd ~/Work/astrographer
 bin/install
 ```
 
-`bin/install` builds the app, packages it with `makepkg` and installs the
-package (it asks for your password), so Astrographer appears in the app
-launcher (Super + Space on Omarchy) and can be removed like any other package.
+`bin/install` builds the app, packages it with `makepkg` and installs it (it
+asks for your password, so run it in a terminal). Astrographer then appears in
+the app launcher (Super + Space) and removes like any other package.
 
 On other Linux distributions, install Qt 6 (base, declarative, wayland) and a
 C++ compiler, then run `bin/build` and start `build/astrographer`.
@@ -117,12 +140,10 @@ rm -rf ~/.config/astrographer ~/.cache/astrographer   # optional: settings and c
 
 Start **Astrographer** from the app launcher, or run `astrographer`.
 
-1. The first time, the world map opens: search for your town or observing
-   site, or zoom in and click on it, then press **Use this location**.
-2. Read the left column for whether tonight is worth it and when: the score,
-   the best window, cloud by layer and hour, and the Moon.
-3. Hover the numbered markers on the sky map to compare tonight's targets;
-   zoom in to find your way around them.
+1. The first time, the world map opens: find your site, then press
+   **Use this location**.
+2. The Tonight and Moon panels say whether tonight is worth it, and when.
+3. Hover the numbered markers to compare targets; zoom in to find them.
 
 Change the place any time with **Set location** or `S`. The forecast refreshes
 itself every 30 minutes, and the sky map follows the clock.
@@ -133,7 +154,7 @@ itself every 30 minutes, and the sky map follows the clock.
 | Space   | Refresh the forecast                  |
 | ← / →   | Move the sky map by 30 minutes        |
 | 0       | Set the sky map back to now           |
-| + / −   | Zoom the sky map                      |
+| + / −   | Zoom the sky map (or Ctrl + scroll when the page scrolls) |
 | R       | Show the whole sky again              |
 | C       | Show or hide constellation lines      |
 | L       | Show or hide labels on the sky map    |
@@ -142,11 +163,10 @@ itself every 30 minutes, and the sky map follows the clock.
 
 ## External services
 
-Astrographer has no account, API key, analytics or telemetry, and never tries
-to find where your computer is: the only location it uses is the one you pick
-on the map. It does need the internet for the services below. Every request
-names the app and this repository in its User-Agent, and, as with any web
-request, each service sees your IP address.
+No account, API key, analytics or telemetry, and no guessing where your
+computer is: the only location used is the one you pick. The services below
+need the internet. Each request names the app in its User-Agent, and each
+service sees your IP address, as with any web request.
 
 | Service | Used for | What it receives | When |
 |---|---|---|---|
@@ -154,11 +174,11 @@ request, each service sees your IP address.
 | [OpenStreetMap Nominatim](https://nominatim.org) (`nominatim.openstreetmap.org`) | Searching for places, and naming the town under the pin | What you type in the search field; the pin's coordinates, rounded to about 100 m | Only while setting the location |
 | [OpenStreetMap tiles](https://www.openstreetmap.org) (`tile.openstreetmap.org`) | The world map in **Set location** | Which map tiles to draw, so the area you look at | Only while the map is open; tiles are cached |
 | [Wikipedia](https://en.wikipedia.org) (`en.wikipedia.org`, `upload.wikimedia.org`) | Each target's picture and description | The names of tonight's targets | At start, for targets not looked up before |
+| [David Lorenz's light pollution atlas](https://djlorenz.github.io/astronomy/lp/) (`djlorenz.github.io`) | The Bortle class of the place | Nothing beyond the download request (13 MB) | Once, the first time a place is set |
 | [GitHub](https://github.com) (`raw.githubusercontent.com`) and [jsDelivr](https://www.jsdelivr.com) (`cdn.jsdelivr.net`) | Downloading the star and deep-sky catalogs | Nothing beyond the download request | At first start, then every 90 days |
 
-Without a network the app still opens, with a small built-in catalog until the
-full one has been downloaded and the map tiles it has cached; the forecast
-needs the network.
+Offline, the app still opens with a small built-in catalog and the cached map
+tiles; only the forecast needs the network.
 
 ## Data and credits
 
@@ -169,6 +189,9 @@ needs the network.
   three degrees, not OpenNGC's 14′ core).
 - Stars and constellation figures:
   [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD 3-Clause).
+- Light pollution: [World Atlas of artificial night sky brightness, 2025](https://djlorenz.github.io/astronomy/lp/)
+  by David Lorenz, from Earth Observation Group VIIRS 2025 annual data. The
+  Bortle class is the usual SQM band that holds the zone.
 - Map and place names: © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors (ODbL).
 - Pictures and descriptions: [Wikipedia](https://en.wikipedia.org), each
@@ -186,17 +209,20 @@ needs the network.
 | `~/.cache/astrographer/images/`, `objects.json` | Wikipedia pictures and descriptions |
 | `~/.cache/astrographer/tiles/` | Map tiles (up to 200 MB) |
 | `~/.cache/astrographer/timezone.json` | The place's time zone |
+| `~/.cache/astrographer/lightpollution/` | The light pollution atlas (13 MB) and the last place's zone |
 
 ## Development
 
 ```sh
-bin/build      # build/astrographer
-bin/test       # astronomy, scoring, catalog and translation tests, offscreen
-bin/install    # build, package with makepkg and install
+bin/build        # build/astrographer
+bin/test         # astronomy, scoring, catalog, light pollution and translation tests, offscreen
+bin/install      # build, package with makepkg and install
+bin/screenshots  # render the pictures in docs/ offscreen, with live data
 ```
 
-Translations live in `src/i18n/<language>.json`; a test checks that every
-string in the interface has one.
+Translations live in `src/i18n/<language>.json`, one per Omarchy language
+code. A test checks that every catalog has every string, with the same
+placeholders.
 
 ## License
 
